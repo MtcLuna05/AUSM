@@ -23,8 +23,6 @@ public final class DistantHorizonsNativeBridge {
     private static boolean initialized;
     private static IDhApiConfigValue<Boolean> overriddenCloudSetting;
     private static Boolean previousCloudOverride;
-    private static IDhApiConfigValue<Float> overriddenRadiusSetting;
-    private static Float previousRadiusOverride;
     private static boolean loggedShaderedRenderCallback;
     private static final Set<String> LOGGED_CAPTURE_SKIPS = new HashSet<>();
 
@@ -64,21 +62,6 @@ public final class DistantHorizonsNativeBridge {
     }
 
     private static void updateRenderingSettings(PipelineContext context) {
-        DistantHorizonsFogSettings.update(context.isPipelineActive());
-        if (context.isPipelineActive()) {
-            if (overriddenRadiusSetting == null && DhApi.Delayed.configs != null) {
-                IDhApiConfigValue<Float> setting = DhApi.Delayed.configs.graphics().overdrawPreventionRadius();
-                Float previous = setting.getApiValue();
-                // Depth masks the overlap. Native distance dithering otherwise
-                // leaves holes at the edge of the shaderpack's terrain view.
-                if (setting.setValue(0.0F, "AUSM terrain depth mask")) {
-                    overriddenRadiusSetting = setting;
-                    previousRadiusOverride = previous;
-                }
-            }
-        } else {
-            releaseRadiusSetting();
-        }
         if (context.isPipelineActive() && !context.shouldRenderClouds()) {
             if (overriddenCloudSetting == null && DhApi.Delayed.configs != null) {
                 IDhApiConfigValue<Boolean> setting = DhApi.Delayed.configs.graphics()
@@ -96,8 +79,6 @@ public final class DistantHorizonsNativeBridge {
 
     public static void releaseRenderingSettings() {
         DistantHorizonsShadedBridge.release();
-        DistantHorizonsFogSettings.release();
-        releaseRadiusSetting();
         releaseCloudSetting();
     }
 
@@ -108,16 +89,6 @@ public final class DistantHorizonsNativeBridge {
             }
             overriddenCloudSetting = null;
             previousCloudOverride = null;
-        }
-    }
-
-    private static void releaseRadiusSetting() {
-        if (overriddenRadiusSetting != null) {
-            if (Float.valueOf(0.0F).equals(overriddenRadiusSetting.getApiValue())) {
-                overriddenRadiusSetting.setValue(previousRadiusOverride, "AUSM terrain depth mask");
-            }
-            overriddenRadiusSetting = null;
-            previousRadiusOverride = null;
         }
     }
 
@@ -134,8 +105,7 @@ public final class DistantHorizonsNativeBridge {
             return;
         }
         IDhApiRenderProxy proxy = DhApi.Delayed.renderProxy;
-        if (proxy == null || proxy.getRenderingEngine() != EDhApiRenderingEngine.OPEN_GL
-                || !proxy.isNativeRenderer() || proxy.getDepthRange() != EDhApiDepthRange.NEG_ONE_TO_POS_ONE) {
+        if (!canBorrowNativeTextures()) {
             logCaptureSkip("native OpenGL render proxy unavailable");
             return;
         }
@@ -153,11 +123,18 @@ public final class DistantHorizonsNativeBridge {
         }
         if (NativeDistantHorizonsCompositor.capture(color.payload, depth.payload,
                 inverse, columnMajor(event.value.mcProjectionMatrix),
-                proxy.getDepthDirection() == EDhApiDepthDirection.REVERSE_Z ? 0.0F : 1.0F)) {
+                proxy.getDepthDirection() == EDhApiDepthDirection.REVERSE_Z ? 0.0F : 1.0F,
+                DhApi.Delayed.configs.graphics().chunkRenderDistance().getValue() * 16.0F)) {
             event.cancelEvent();
         } else {
             logCaptureSkip("native texture capture rejected");
         }
+    }
+
+    static boolean canBorrowNativeTextures() {
+        IDhApiRenderProxy proxy = DhApi.Delayed.renderProxy;
+        return proxy != null && proxy.isNativeRenderer() && proxy.getRenderingEngine() == EDhApiRenderingEngine.OPEN_GL
+                && proxy.getDepthRange() == EDhApiDepthRange.NEG_ONE_TO_POS_ONE;
     }
 
     private static void logCaptureSkip(String reason) {

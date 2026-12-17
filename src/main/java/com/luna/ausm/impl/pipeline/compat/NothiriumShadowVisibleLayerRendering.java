@@ -7,6 +7,8 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.util.BlockRenderLayer;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL20;
 
 abstract class NothiriumShadowVisibleLayerRendering extends NothiriumShadowSelection {
     protected int renderVisibleLayer(BlockRenderLayer layer, double cameraX, double cameraY, double cameraZ,
@@ -38,8 +40,35 @@ abstract class NothiriumShadowVisibleLayerRendering extends NothiriumShadowSelec
                 return -1;
             }
 
-            NothiriumShadowRenderer.DrawStats stats = self().drawChunksWithLayerState(layer, reflection, pass, chunks, cameraX, cameraY, cameraZ, maxDistance, false,
-                    fallbackBlockEntityId, fallbackRenderType, requirePipelineStride);
+            PipelineContext pipeline = PipelineContext.getInstance();
+            int depthUniform = chunks.isEmpty() ? -1 : pipeline.terrainDepthUniform(layer);
+            NothiriumShadowRenderer.DrawStats stats;
+            if (depthUniform >= 0) {
+                // Populate depth using the same list and alpha coverage as the shaded draw.
+                int timer = pipeline.beginTerrainDepthTimer(layer);
+                GL11.glPushAttrib(GL11.GL_COLOR_BUFFER_BIT);
+                try {
+                    GL11.glColorMask(false, false, false, false);
+                    GL20.glUniform1i(depthUniform, 1);
+                    self().drawChunksWithLayerState(layer, reflection, pass, chunks, cameraX, cameraY, cameraZ,
+                            maxDistance, false, fallbackBlockEntityId, fallbackRenderType, requirePipelineStride);
+                } finally {
+                    GL20.glUniform1i(depthUniform, 0);
+                    GL11.glPopAttrib();
+                    pipeline.endTerrainDepthTimer(timer);
+                }
+                GL11.glPushAttrib(GL11.GL_DEPTH_BUFFER_BIT);
+                GL11.glDepthFunc(GL11.GL_EQUAL);
+                GL11.glDepthMask(false);
+            }
+            try {
+                stats = self().drawChunksWithLayerState(layer, reflection, pass, chunks, cameraX, cameraY, cameraZ,
+                        maxDistance, false, fallbackBlockEntityId, fallbackRenderType, requirePipelineStride);
+            } finally {
+                if (depthUniform >= 0) {
+                    GL11.glPopAttrib();
+                }
+            }
             if (stats.unsupportedStride > 0) {
                 self().refreshUnsupportedPipelineChunks(reflection, stats.unsupportedPipelineChunks);
             }

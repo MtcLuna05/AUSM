@@ -82,6 +82,10 @@ Default keybinds are registered under the `AUSM Shaders` category:
 
 These can be changed from Minecraft's normal controls menu.
 
+## Credits
+
+See [AUSM Credits](src/main/resources/AUSM_CREDITS.md) for acknowledgements of Angelica, Iris, shaderpack authors, and included shader functions.
+
 ## Development
 
 Build the mod with:

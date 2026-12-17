@@ -2,6 +2,8 @@ package com.luna.ausm.impl.pipeline;
 
 import com.luna.ausm.impl.MainMod;
 import com.luna.ausm.impl.client.DistantHorizonsCompat;
+import com.luna.ausm.impl.pipeline.render.TextureBinder;
+import com.luna.ausm.impl.pipeline.shader.ShaderProgram;
 import java.nio.FloatBuffer;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -49,6 +51,8 @@ public final class NativeDistantHorizonsCompositor {
     private static int colorTexture;
     private static int depthTexture;
     private static float emptyDepth;
+    private static float lodRadius;
+    private static boolean loggedDeferred;
     private static boolean logged;
 
     private NativeDistantHorizonsCompositor() {
@@ -58,7 +62,7 @@ public final class NativeDistantHorizonsCompositor {
         pending = false;
     }
 
-    public static boolean capture(int color, int depth, float[] inverse, float[] projection, float farDepth) {
+    public static boolean capture(int color, int depth, float[] inverse, float[] projection, float farDepth, float radius) {
         if (failed || !GL11.glIsTexture(color) || !GL11.glIsTexture(depth) || !ensureProgram()) {
             return false;
         }
@@ -69,8 +73,34 @@ public final class NativeDistantHorizonsCompositor {
         colorTexture = color;
         depthTexture = depth;
         emptyDepth = farDepth;
+        lodRadius = radius;
         pending = true;
         return true;
+    }
+
+    static void bindDeferredFog(ShaderProgram shader, boolean mainWorld) {
+        int radius = shader.getUniformLocation("ausmLodRadius");
+        if (radius < 0) return;
+        boolean available = mainWorld && pending && lodRadius > 0.0F;
+        GL20.glUniform1f(radius, available ? lodRadius : 0.0F);
+        if (!available) return;
+
+        // These two units are reserved for DH. The native and shaderpack
+        // terrain routes are mutually exclusive for this frame.
+        int colorUnit = ShadedDistantHorizonsRendering.DEPTH_UNIT;
+        int depthUnit = ShadedDistantHorizonsRendering.OPAQUE_DEPTH_UNIT;
+        TextureBinder.bindRawTexture(colorUnit, colorTexture);
+        TextureBinder.bindRawTexture(depthUnit, depthTexture);
+        TextureBinder.restoreDefaultTextureUnit();
+        GL20.glUniform1i(shader.getUniformLocation("ausmLodColor"), colorUnit);
+        GL20.glUniform1i(shader.getUniformLocation("ausmLodDepth"), depthUnit);
+        GL20.glUniform1f(shader.getUniformLocation("ausmLodEmptyDepth"), emptyDepth);
+        GL20.glUniformMatrix4(shader.getUniformLocation("ausmLodInverse"), false, LOD_INVERSE);
+        pending = false;
+        if (!loggedDeferred) {
+            loggedDeferred = true;
+            MainMod.LOGGER.info("[AUSMDistantHorizons] Native LOD color and depth enter the shaderpack deferred fog pass.");
+        }
     }
 
     public static void draw(int sceneDepth, int width, int height) {
@@ -180,6 +210,7 @@ public final class NativeDistantHorizonsCompositor {
         program = 0;
         failed = false;
         logged = false;
+        loggedDeferred = false;
     }
 
 }

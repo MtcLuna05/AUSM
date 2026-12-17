@@ -30,8 +30,22 @@ final class EntreeCompatibilityPatches {
         patchMaterials(pack);
         patchLightPalette(pack);
         patchColoredLightPropagation(pack);
+        patchUnavailableEntityDepth(pack);
         patchSky(pack);
         exposeOptions(pack);
+    }
+
+    private static void patchUnavailableEntityDepth(Path pack) throws IOException {
+        Path composite = pack.resolve("shaders/program/composite1.glsl");
+        if (!Files.isRegularFile(composite)) return;
+        String source = read(composite);
+        // AUSM currently has no colortex13 attachment or sampler. Sampling it
+        // aliases another texture and turns sky colour into fake entity depth.
+        // Complementary treats zero as the absence of an entity depth sample.
+        String original = "float entityLinearDepth = texture2D(colortex13, texCoord).r;";
+        String patched = source.replace(original,
+                "float entityLinearDepth = 0.0; // AUSM_UNAVAILABLE_ENTITY_DEPTH");
+        if (!patched.equals(source)) Files.writeString(composite, patched);
     }
 
     /** Removes the directional lobes produced by Euphoria's six-axis ACT diffusion. */

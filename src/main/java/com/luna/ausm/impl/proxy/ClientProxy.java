@@ -7,6 +7,7 @@ import com.luna.ausm.impl.client.DistantHorizonsCompat;
 import com.luna.ausm.impl.client.dynamic.DynamicLightConfig;
 import com.luna.ausm.impl.client.EuphoriaEntreePackGenerator;
 import com.luna.ausm.impl.client.KeybindManager;
+import com.luna.ausm.impl.client.ShaderStartupPrecompiler;
 import com.luna.ausm.impl.client.ThaumcraftParticleBridge;
 import com.luna.ausm.impl.pipeline.bloom.AusmBloomLayer;
 import com.luna.ausm.impl.pipeline.compat.CeleritasCompat;
@@ -52,6 +53,7 @@ public class ClientProxy extends CommonProxy {
         KeybindManager.init();
         DistantHorizonsCompat.init();
         EuphoriaEntreePackGenerator.init();
+        ShaderStartupPrecompiler.init();
         ThaumcraftParticleBridge.init();
     }
 }

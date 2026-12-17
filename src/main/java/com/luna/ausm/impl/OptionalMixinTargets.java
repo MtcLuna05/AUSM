@@ -32,7 +32,6 @@ final class OptionalMixinTargets {
             target("AstralSorceryRenderSkyboxMixin", "hellfirepvp/astralsorcery/client/sky/RenderSkybox.class", true),
             target("AstralSorceryConstellationRendererMixin", "hellfirepvp/astralsorcery/client/util/RenderConstellation.class", false),
             target("AstralSorceryEffectHandlerMixin", "hellfirepvp/astralsorcery/client/effect/EffectHandler.class", false),
-            target("ActuallyAdditionsAssetUtilMixin", "de/ellpeck/actuallyadditions/mod/util/AssetUtil.class", false),
             target("CreativeCoreBufferBuilderUtilsMixin", "com/creativemd/creativecore/client/rendering/model/BufferBuilderUtils.class", false),
             target("LittleTilesChunkBlockLayerCacheMixin", "com/creativemd/littletiles/client/render/cache/ChunkBlockLayerCache.class", false),
             target("LittleTilesChunkBlockLayerManagerMixin", "com/creativemd/littletiles/client/render/cache/ChunkBlockLayerManager.class", false),

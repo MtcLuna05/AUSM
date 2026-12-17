@@ -176,6 +176,29 @@ final class ShaderPackRepository {
         }
     }
 
+    String contentFingerprint(String packName) {
+        Path root = resolve(packName);
+        if (root == null || !Files.exists(root)) return "missing";
+        try {
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            if (Files.isRegularFile(root)) {
+                try (var input = Files.newInputStream(root)) { input.transferTo(new java.security.DigestOutputStream(java.io.OutputStream.nullOutputStream(), digest)); }
+            } else {
+                try (Stream<Path> stream = Files.walk(root)) {
+                    for (Path file : stream.filter(Files::isRegularFile).sorted().toList()) {
+                        digest.update(root.relativize(file).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        digest.update((byte) 0);
+                        try (var input = Files.newInputStream(file)) { input.transferTo(new java.security.DigestOutputStream(java.io.OutputStream.nullOutputStream(), digest)); }
+                    }
+                }
+            }
+            return java.util.HexFormat.of().formatHex(digest.digest());
+        } catch (IOException | java.security.NoSuchAlgorithmException failure) {
+            MainMod.LOGGER.warn("[ShaderPrecompile] Cannot fingerprint shader pack {}", packName, failure);
+            return null;
+        }
+    }
+
     private Path resolve(String packName) {
         if (packName == null || packName.isEmpty()) {
             return null;

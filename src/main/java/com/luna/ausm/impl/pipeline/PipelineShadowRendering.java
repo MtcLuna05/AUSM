@@ -169,14 +169,20 @@ abstract class PipelineShadowRendering extends PipelineVanillaTerrainMaintenance
             boolean useNothiriumShadowBridge = self().shouldUseNothiriumShadowBridge();
             if (!useNothiriumShadowBridge) {
                 self().ensureVanillaTerrainRenderer();
-                MinecraftReflectionCompat.setupTerrain(
-                        MinecraftReflectionCompat.renderGlobal(mc),
-                        viewEntity,
-                        partialTicks,
-                        shadowCamera,
-                        self().nextShadowFrameCount(),
-                        MinecraftReflectionCompat.playerIsSpectator(MinecraftReflectionCompat.player(mc))
-                );
+                RenderGlobal renderGlobal = MinecraftReflectionCompat.renderGlobal(mc);
+                RenderGlobalAccessor lists = (RenderGlobalAccessor) renderGlobal;
+                List<?> cameraList = lists.ausm$renderInfos();
+                try {
+                    MinecraftReflectionCompat.setupTerrain(renderGlobal, viewEntity, partialTicks,
+                            shadowCamera, self().nextShadowFrameCount(),
+                            MinecraftReflectionCompat.playerIsSpectator(MinecraftReflectionCompat.player(mc)));
+                } finally {
+                    // Vanilla caches visibility by pose and pending terrain updates. Both cameras
+                    // use the same entity pose, so it can reuse the shadow list for the world.
+                    if (lists.ausm$renderInfos() != cameraList) {
+                        lists.ausm$setDisplayListEntitiesDirty(true);
+                    }
+                }
             }
 
             // A shaderpack shadow program is meaningless without terrain depth.

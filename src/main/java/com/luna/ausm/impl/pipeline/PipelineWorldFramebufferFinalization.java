@@ -44,10 +44,12 @@ abstract class PipelineWorldFramebufferFinalization extends PipelineDeferredPres
     protected void finishWorldFramebuffer(Framebuffer target, boolean externalTarget, boolean renderPostBloom) {
         BetterPortalsCompat.logRenderStateDiagnostic("pipeline:finish-world-before-reset external=" + externalTarget
                 + " target=" + self().describeFramebufferTarget(target));
-        self().logBetterPortalsPipeline("finish-before-reset", "external=" + externalTarget
-                + ", target=" + self().describeFramebufferTargetDetailed(target)
-                + ", targetStatus=" + self().framebufferStatus(target)
-                + ", postBloom=" + renderPostBloom);
+        if (betterPortalsPipelineLogs < PipelineProbeLimits.MAX_BETTER_PORTALS_PIPELINE_LOGS) {
+            self().logBetterPortalsPipeline("finish-before-reset", "external=" + externalTarget
+                    + ", target=" + self().describeFramebufferTargetDetailed(target)
+                    + ", targetStatus=" + self().framebufferStatus(target)
+                    + ", postBloom=" + renderPostBloom);
+        }
         self().logSkyPresentationRouteProbe("finish-before-reset", target,
                 pingPongManager == null ? null : pingPongManager.getReadBuffer(),
                 programs.get(RenderPass.FINAL));
@@ -330,6 +332,24 @@ abstract class PipelineWorldFramebufferFinalization extends PipelineDeferredPres
         return RenderPass.FINAL;
     }
 
+    private void prefillFullscreenTargets(Attachment[] targets) {
+        int timer = PipelineGpuTiming.begin(PipelineGpuTiming.FULLSCREEN_PREFILL);
+        try {
+            pingPongManager.copyReadToWrite(targets);
+        } finally {
+            PipelineGpuTiming.end(timer);
+        }
+    }
+
+    private static void drawTimedFullscreenQuad() {
+        int timer = PipelineGpuTiming.begin(PipelineGpuTiming.FULLSCREEN_DRAW);
+        try {
+            FullscreenQuad.draw();
+        } finally {
+            PipelineGpuTiming.end(timer);
+        }
+    }
+
     protected void runFullscreenArrayProgram(FullscreenArrayProgram program) {
         int gpuTimer = PipelineGpuTiming.beginProgramArray(program.arrayId());
         int compositeDetailTimer = program.arrayId() == ProgramArrayId.COMPOSITE
@@ -338,7 +358,7 @@ abstract class PipelineWorldFramebufferFinalization extends PipelineDeferredPres
         List<Attachment> drawBuffers = program.drawBuffers();
         Attachment[] drawBufferArray = drawBuffers.toArray(new Attachment[0]);
 
-        pingPongManager.copyReadToWrite(drawBufferArray);
+        prefillFullscreenTargets(drawBufferArray);
         pingPongManager.bindForFullscreenWrite(drawBufferArray);
         self().generateReadMipmaps(program.directives());
 
@@ -352,7 +372,7 @@ abstract class PipelineWorldFramebufferFinalization extends PipelineDeferredPres
             self().applyFullscreenViewport(program.name(), program.directives(), drawBuffers);
             self().applyFullscreenArrayRenderState(program.directives(), drawBuffers);
             self().bindFullscreenArrayProgram(program);
-            FullscreenQuad.draw();
+            drawTimedFullscreenQuad();
         } finally {
             if (program.shaderProgram() != null) {
                 program.shaderProgram().unbind();
@@ -538,7 +558,7 @@ abstract class PipelineWorldFramebufferFinalization extends PipelineDeferredPres
         if (program.pass() == RenderPass.COMPOSITE5 && drawBuffers.contains(Attachment.NORMAL)) {
             pingPongManager.flipWrittenTextures(Attachment.NORMAL);
         }
-        pingPongManager.copyReadToWrite(drawBufferArray);
+        prefillFullscreenTargets(drawBufferArray);
         pingPongManager.bindForFullscreenWrite(drawBufferArray);
         self().generateReadMipmaps(program);
 
@@ -552,7 +572,10 @@ abstract class PipelineWorldFramebufferFinalization extends PipelineDeferredPres
             self().applyFullscreenViewport(program, drawBuffers);
             self().applyFullscreenArrayRenderState(program.directives(), drawBuffers);
             if (self().bindFullscreenPipelineProgram(program)) {
-                FullscreenQuad.draw();
+                if (program.pass() == RenderPass.DEFERRED1) {
+                    NativeDistantHorizonsCompositor.bindDeferredFog(program.shaderProgram(), !isBetterPortalsExternalWorldTarget());
+                }
+                drawTimedFullscreenQuad();
             }
         } finally {
             ShaderProgram shaderProgram = program.shaderProgram();

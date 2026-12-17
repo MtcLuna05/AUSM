@@ -4,7 +4,12 @@ import com.luna.ausm.api.pipeline.shader.ProgramStage;
 import com.luna.ausm.api.pipeline.shader.WorldRenderingPhase;
 import com.luna.ausm.impl.pipeline.render.TextureBinder;
 import com.luna.ausm.impl.pipeline.vertex.ExtendedVertexFormats;
+import com.luna.ausm.impl.pipeline.shader.ShaderProgram;
+import net.minecraft.util.BlockRenderLayer;
+import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GLContext;
 
 public class PipelineContext extends PipelineDeferredPassOrchestration5 {
     /** Curvy Pipes supplies legacy arrays, not AUSM's extended terrain stride. */
@@ -66,6 +71,63 @@ public class PipelineContext extends PipelineDeferredPassOrchestration5 {
 
     public void endTerrainSolidGpuProbe(int token) {
         PipelineGpuTiming.end(token);
+    }
+
+    private boolean cutoutDepthEnabled = true;
+
+    public void setCutoutDepthEnabled(boolean enabled) {
+        cutoutDepthEnabled = enabled;
+    }
+
+    public int beginTerrainDepthTimer(BlockRenderLayer layer) {
+        return switch (layer) {
+            case SOLID -> PipelineGpuTiming.begin(PipelineGpuTiming.TERRAIN_SOLID_DEPTH);
+            case CUTOUT_MIPPED -> PipelineGpuTiming.begin(PipelineGpuTiming.TERRAIN_CUTOUT_MIPPED_DEPTH);
+            case CUTOUT -> PipelineGpuTiming.begin(PipelineGpuTiming.CUTOUT_DEPTH);
+            default -> -1;
+        };
+    }
+
+    public void endTerrainDepthTimer(int token) {
+        PipelineGpuTiming.end(token);
+    }
+
+    public int terrainDepthUniform(BlockRenderLayer layer) {
+        if (!isPipelineActive || !worldFrameActive || renderingShadowMap
+                || isBetterPortalsExternalWorldTarget()
+                || !GLContext.getCapabilities().OpenGL30) {
+            return -1;
+        }
+        boolean matchesLayer = switch (layer) {
+            case CUTOUT -> cutoutDepthEnabled && getPhase() == WorldRenderingPhase.TERRAIN_CUTOUT;
+            case CUTOUT_MIPPED -> getPhase() == WorldRenderingPhase.TERRAIN_CUTOUT_MIPPED;
+            case SOLID -> getPhase() == WorldRenderingPhase.TERRAIN_SOLID;
+            default -> false;
+        };
+        if (!matchesLayer) {
+            return -1;
+        }
+        ShaderProgram shader = activeProgram();
+        if (shader == null || shader.isGeometric() || shader.isTessellated()) {
+            return -1;
+        }
+        int location = shader.getUniformLocation("ausmAtlasAlphaDepthOnly");
+        if (location < 0 && layer == BlockRenderLayer.CUTOUT) {
+            location = shader.getUniformLocation("ausmCutoutDepthOnly");
+        }
+        if (location < 0 || shader.getId() != GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM)
+                || !GL11.glIsEnabled(GL11.GL_DEPTH_TEST) || !GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK)
+                || GL11.glGetInteger(GL11.GL_DEPTH_FUNC) != GL11.GL_LEQUAL
+                || GL11.glIsEnabled(GL11.GL_STENCIL_TEST) || GL11.glIsEnabled(GL11.GL_COLOR_LOGIC_OP)) {
+            return -1;
+        }
+        int outputs = effectiveDrawBuffersForCurrentPhase(effectivePipelineProgram(activePass)).size();
+        for (int i = 0; i < outputs; i++) {
+            if (GL30.glIsEnabledi(GL11.GL_BLEND, i)) {
+                return -1;
+            }
+        }
+        return location;
     }
 
     public void startGpuTraceCapture() {

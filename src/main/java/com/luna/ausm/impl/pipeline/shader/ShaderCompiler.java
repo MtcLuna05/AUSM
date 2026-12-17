@@ -1,10 +1,12 @@
 package com.luna.ausm.impl.pipeline.shader;
 
 import com.luna.ausm.api.pipeline.shader.ProgramSourceSet;
+import com.luna.ausm.api.pipeline.pack.ShaderViewportScale;
 import com.luna.ausm.api.pipeline.shader.RenderPass;
 import com.luna.ausm.api.pipeline.shader.ShaderProgramSource;
 import com.luna.ausm.impl.MainMod;
 import com.luna.ausm.impl.client.ShaderCompileNotifications;
+import com.luna.ausm.impl.client.DistantHorizonsCompat;
 import com.luna.ausm.impl.pipeline.pack.ShaderPack;
 import com.luna.ausm.impl.pipeline.pack.ShaderPackDirectives;
 import com.luna.ausm.impl.pipeline.pack.ShaderPreprocessor;
@@ -13,6 +15,7 @@ import com.luna.ausm.impl.pipeline.pack.ShaderTransformPipeline;
 import com.luna.ausm.impl.util.MinecraftReflectionCompat;
 import java.io.IOException;
 import net.minecraft.client.renderer.OpenGlHelper;
+import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL32;
 import org.lwjgl.opengl.GL40;
@@ -21,6 +24,7 @@ import org.lwjgl.opengl.GL40;
  * Responsible for loading GLSL source, compiling shaders, and linking them into a ShaderProgram.
  */
 public class ShaderCompiler {
+    static final String PATCHED_EUPHORIA = "ComplementaryReimagined_r5.10 + EuphoriaPatches_1.11.2 + AUSM 1.12.2 Patches";
     /**
      * Attempts to build a complete ShaderProgram for a given RenderPass.
      * Searches the ShaderPack for supported shader stages and links them into one program.
@@ -203,6 +207,16 @@ public class ShaderCompiler {
                 return -1;
             }
             source = ShaderTransformPipeline.transform(source, shaderType, pass);
+            if (shaderType == GL20.GL_FRAGMENT_SHADER && pass == RenderPass.DEFERRED1
+                    && resourcePath.endsWith("world0/deferred1.fsh") && PATCHED_EUPHORIA.equals(pack.getName())
+                    && properties.directivesFor(pass).viewportScale().equals(ShaderViewportScale.DEFAULT)
+                    && DistantHorizonsCompat.installed() && GL11.glGetInteger(GL20.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS) > 61) {
+                source = EuphoriaNativeLodFog.transform(source);
+            }
+            if (shaderType == GL20.GL_FRAGMENT_SHADER && pass == RenderPass.GBUFFERS_TERRAIN
+                    && CutoutDepthShader.supportsPack(pack.getName())) {
+                source = CutoutDepthShader.transform(source);
+            }
             if (shouldDumpDebugSource(resourcePath)) {
                 ShaderSourceDumper.dumpDebugSource(debugDumpName(resourcePath, shaderType), source);
             }

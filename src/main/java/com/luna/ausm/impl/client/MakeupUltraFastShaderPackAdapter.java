@@ -40,6 +40,7 @@ final class MakeupUltraFastShaderPackAdapter implements ShaderPackFamilyAdapter 
 
     @Override
     public void applyVisualPatches(ShaderPackPatchContext context) throws IOException {
+        BiomesOPlentyFoliagePatch.apply(context.shader("block.properties"), 10031, 10175, 10176, 10018);
         MakeupUltraFast112CompatibilityPatches.inject(context.packRoot());
         MakeupUltraFastAstralConstellationPatch.inject(context.packRoot());
     }

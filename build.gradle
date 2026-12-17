@@ -720,6 +720,10 @@ tasks.register('hotswapAgentJar', Jar) {
     from(sourceSets.main.output) {
         include 'com/luna/ausm/impl/hotswap/**'
     }
+    // The premain agent needs ASM before Minecraft's classpath is available.
+    from(configurations.compileClasspath.filter { it.name ==~ /asm-[0-9].*\.jar/ }.collect { zipTree(it) }) {
+        include 'org/objectweb/asm/**'
+    }
     manifest {
         attributes(
                 'Premain-Class': 'com.luna.ausm.impl.hotswap.AusmHotSwapAgent',

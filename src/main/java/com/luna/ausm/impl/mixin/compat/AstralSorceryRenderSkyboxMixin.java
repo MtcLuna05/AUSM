@@ -1,9 +1,9 @@
 package com.luna.ausm.impl.mixin.compat;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.luna.ausm.impl.MainMod;
 import com.luna.ausm.impl.pipeline.PipelineContext;
 import com.luna.ausm.impl.util.MinecraftReflectionCompat;
-import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.world.World;
@@ -25,27 +25,19 @@ public class AstralSorceryRenderSkyboxMixin {
     @Final
     private IRenderHandler otherSkyRenderer;
 
-    @Redirect(
+    @ModifyExpressionValue(
             method = "render",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Ljava/util/List;contains(Ljava/lang/Object;)Z"
-            ),
-            remap = false
+            at = @At(value = "INVOKE", target = "Ljava/util/List;contains(Ljava/lang/Object;)Z"),
+            remap = false,
+            require = 1
     )
-    private boolean ausm$scopeFullAstralSky(List<Integer> whitelist, Object dimension) {
-        // Shaderless rendering must retain Astral's own sky route. Forcing the
-        // Botania handler here leaves no lower-sky geometry in F1 and GUI frames.
-        if (!PipelineContext.getInstance().isActive()) {
-            return whitelist != null && whitelist.contains(dimension);
+    private boolean ausm$scopeFullAstralSky(boolean weakSky, float partialTicks, WorldClient world) {
+        // Preserve the pack's sky decision except where AUSM owns the void-world route.
+        if (world != null && MinecraftReflectionCompat.providerDimension(MinecraftReflectionCompat.worldProvider(world))
+                == SIMPLE_VOID_WORLD_DIMENSION_ID && PipelineContext.getInstance().isActive()) {
+            return !PipelineContext.getInstance().isCustomVoidWorldSkyEnabled(world);
         }
-        if (dimension instanceof Number && ((Number) dimension).intValue() == SIMPLE_VOID_WORLD_DIMENSION_ID) {
-            Minecraft minecraft = MinecraftReflectionCompat.minecraft();
-            World world = minecraft != null ? MinecraftReflectionCompat.world(minecraft) : null;
-            boolean botaniaRoute = !PipelineContext.getInstance().isCustomVoidWorldSkyEnabled(world);
-            return botaniaRoute;
-        }
-        return whitelist != null && whitelist.contains(dimension);
+        return weakSky;
     }
 
     @Redirect(

@@ -34,12 +34,16 @@ public final class AusmTraceCommand {
         } else if ("stop".equals(action)) {
             pipeline.stopGpuTraceCapture();
             reply("AUSM GPU trace will stop after pending GPU timestamps are collected; see latest.log for the summary.");
+        } else if ("cutout".equals(action) && args.length == 3
+                && ("on".equals(args[2]) || "off".equals(args[2]))) {
+            pipeline.setCutoutDepthEnabled("on".equals(args[2]));
+            reply("Cutout depth prepass " + args[2]);
         } else if ("status".equals(action)) {
             reply("AUSM GPU trace="
                     + (pipeline.isGpuTraceCaptureRequested() ? "running or draining" : "idle")
                     + "; last summary: " + pipeline.getLastGpuTraceSummary());
         } else {
-            reply("Usage: /ausmtrace <start|stop|status>");
+            reply("Usage: /ausmtrace <start|stop|status|cutout on|cutout off>");
         }
     }
 

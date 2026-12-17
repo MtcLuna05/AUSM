@@ -2,8 +2,6 @@ package com.luna.ausm.impl.pipeline.pack;
 
 import com.luna.ausm.api.pipeline.shader.ProgramId;
 import com.luna.ausm.api.pipeline.shader.RenderPass;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,12 +38,22 @@ public final class ShaderPackLayout {
             shaderRoot = "";
             propertiesPath = "shaders.properties";
         }
-        DimensionAliases aliases = loadDimensionAliases(pack, shaderRoot);
+        ShaderPackLayout preliminary = new ShaderPackLayout(shaderRoot, propertiesPath, Map.of(), List.of());
+        DimensionAliases aliases = loadDimensionAliases(pack, preliminary);
         return new ShaderPackLayout(shaderRoot, propertiesPath, aliases.byId(), aliases.wildcardFolders());
     }
 
     public String propertiesPath() {
         return propertiesPath;
+    }
+
+    public java.util.Set<Integer> declaredDimensions() {
+        return dimensionFolders.keySet();
+    }
+
+    public List<Integer> dimensionsForFolder(String folder) {
+        return dimensionFolders.entrySet().stream().filter(entry -> entry.getValue().contains(folder))
+                .map(Map.Entry::getKey).sorted().toList();
     }
 
     public String langPath(String fileName) {
@@ -166,21 +174,13 @@ public final class ShaderPackLayout {
         return List.copyOf(ids);
     }
 
-    private static DimensionAliases loadDimensionAliases(ShaderPack pack, String shaderRoot) {
-        String path = shaderRoot + "dimension.properties";
+    private static DimensionAliases loadDimensionAliases(ShaderPack pack, ShaderPackLayout layout) {
+        String path = layout.rootPath("dimension.properties");
         if (!pack.hasResource(path)) {
             return DimensionAliases.empty();
         }
 
-        Properties properties = new Properties();
-        try (InputStream stream = pack.getResourceAsStream(path)) {
-            if (stream == null) {
-                return DimensionAliases.empty();
-            }
-            properties.load(stream);
-        } catch (IOException ignored) {
-            return DimensionAliases.empty();
-        }
+        Properties properties = ShaderPropertiesPreprocessor.loadFile(pack, layout, path);
 
         Map<Integer, LinkedHashSet<String>> byId = new HashMap<>();
         LinkedHashSet<String> wildcard = new LinkedHashSet<>();
@@ -201,6 +201,13 @@ public final class ShaderPackLayout {
                 if (dimensionId == null) {
                     if ("*".equals(token)) {
                         wildcard.add(folder);
+                    } else {
+                        for (int registeredId : net.minecraftforge.common.DimensionManager.getIDs()) {
+                            net.minecraft.world.DimensionType type = net.minecraftforge.common.DimensionManager.getProviderType(registeredId);
+                            if (type != null && token.equalsIgnoreCase(type.getName())) {
+                                byId.computeIfAbsent(registeredId, ignored -> new LinkedHashSet<>()).add(folder);
+                            }
+                        }
                     }
                     continue;
                 }

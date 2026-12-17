@@ -1,5 +1,16 @@
 # Unreleased
 
+# 1.0.10
+
+- Capped reusable shader-adapter application messages to one per adapter family per client session.
+- Made the shader screen usable on runtimes without GLFW drag-and-drop support.
+- Preserved BSL's `SHADOW` option in non-shadow programs during shader preprocessing.
+- Preprocessed dimension mappings and resolved named shader folders using numeric IDs or registered Forge dimension type names.
+- Applied dimension-specific program enable expressions to both normal and indexed shader programs, and expanded expression evaluation to support numeric comparisons.
+- Kept compiled programs when reloading the same dimension, expanded the dimension cache, and enabled startup precompilation with Custom Main Menu.
+- Added a choice between compiling known dimensions at startup and compiling each dimension on first visit.
+- Bounded Complementary light-shaft shadow fetches to the size of the bound texture.
+
 # 1.0.9
 
 - Split generated 1.12.2 shader patches into a reusable visual/optimization layer and a structurally validated Complementary-family adapter, ready for additional shader-family adapters.
@@ -22,6 +33,9 @@
 
 # 1.0.8
 
+- Corrected Distant Horizons packed-light channel handling and matched its target sizing and color upscale to the world framebuffer while keeping depth resampling nearest-neighbor.
+- Cached block-layer and block-state lookups more safely, and hardened Bloom layer discovery across render-layer implementations.
+- Added bounded CPU timing diagnostics for Nothirium shadow chunk compilation and selection.
 - Fixed sky flicker and missing ordinary terrain in SRG-only runtimes by correcting sky and cloud mixin targets.
 - Added Distant Horizons 3.3.3 shaderpack terrain and water rendering for Complementary Unbound and Reimagined, with saved terrain and hand depth and render-state restoration.
 - Fixed black DH terrain by bypassing native DH antialiasing while shaderpack framebuffer overrides are active; shaderpack temporal antialiasing handles the merged terrain.
@@ -31,9 +45,6 @@
 - Kept shader skies rendering below vanilla's four-chunk sky threshold, without changing the terrain render distance.
 - Made Complementary rainbows respect opaque DH terrain and enabled shadow-map reception on DH terrain and water within the existing shadow-map range.
 - Added opaque Distant Horizons terrain shadow casting for Complementary, using a separate caster shader and light-space selection in the existing shadow map.
-- Corrected Distant Horizons packed-light channel handling and matched its target sizing and color upscale to the world framebuffer while keeping depth resampling nearest-neighbor.
-- Cached block-layer and block-state lookups more safely, and hardened Bloom layer discovery across render-layer implementations.
-- Added bounded CPU timing diagnostics for Nothirium shadow chunk compilation and selection.
 - Removed the automated test suite and its JUnit configuration after in-game DH shader verification.
 - Ignore Complementary's reserved unused `composite2` placeholder instead of compiling it as an active shader pass.
 

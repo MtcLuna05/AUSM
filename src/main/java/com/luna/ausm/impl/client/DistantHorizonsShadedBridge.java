@@ -1,8 +1,10 @@
 package com.luna.ausm.impl.client;
 
 import com.luna.ausm.impl.MainMod;
+import com.luna.ausm.api.pipeline.shader.RenderPass;
 import com.luna.ausm.impl.pipeline.PipelineContext;
 import com.luna.ausm.impl.pipeline.ShadedDistantHorizonsRendering;
+import com.luna.ausm.impl.pipeline.shader.ShaderProgram;
 import com.seibel.distanthorizons.api.DhApi;
 import com.seibel.distanthorizons.api.enums.config.EDhApiRenderingEngine;
 import com.seibel.distanthorizons.api.enums.rendering.EDhApiRenderPass;
@@ -10,6 +12,7 @@ import com.seibel.distanthorizons.api.interfaces.config.IDhApiConfigValue;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiFramebuffer;
 import com.seibel.distanthorizons.api.interfaces.override.rendering.IDhApiShaderProgram;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeDeferredRenderEvent;
+import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeFogRenderEvent;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeRenderCleanupEvent;
 import com.seibel.distanthorizons.api.methods.events.abstractEvents.DhApiBeforeTextureClearEvent;
 import com.seibel.distanthorizons.api.methods.events.sharedParameterObjects.DhApiCancelableEventParam;
@@ -30,6 +33,8 @@ final class DistantHorizonsShadedBridge {
     private static boolean previousDefer;
     private static IDhApiConfigValue<Boolean> ambientOcclusion;
     private static Boolean previousAmbientOcclusion;
+    private static IDhApiConfigValue<Float> overriddenRadiusSetting;
+    private static Float previousRadiusOverride;
     private static final Shader SHADER = new Shader();
     private static final Framebuffer FRAMEBUFFER = new Framebuffer();
     private static Object renderApi;
@@ -62,6 +67,16 @@ final class DistantHorizonsShadedBridge {
             ShadedDistantHorizonsRendering.shaderpackOverrideActive = true;
             MainMod.LOGGER.info("[AUSMDistantHorizons] Shaderpack terrain/water overrides enabled.");
         }
+        // The shaderpack blends overlapping terrain using DH depth. Native LODs
+        // have no such blend and must retain DH's cutout-safe near clipping.
+        if (overriddenRadiusSetting == null) {
+            IDhApiConfigValue<Float> setting = DhApi.Delayed.configs.graphics().overdrawPreventionRadius();
+            Float previous = setting.getApiValue();
+            if (setting.setValue(0.0F, "AUSM terrain depth mask")) {
+                overriddenRadiusSetting = setting;
+                previousRadiusOverride = previous;
+            }
+        }
         ShadedDistantHorizonsRendering.selectPass(false);
         // DH computes its pass before firing this event. Wait one frame after
         // enabling separate transparent rendering, rather than mixing shaders.
@@ -78,6 +93,18 @@ final class DistantHorizonsShadedBridge {
         } catch (ReflectiveOperationException failure) {
             MainMod.LOGGER.warn("[AUSMDistantHorizons] Shaderpack water entrypoint unavailable.", failure);
         }
+        // Suppress DH fog only if AUSM supplies another fog pass for this world.
+        DhApi.events.bind(DhApiBeforeFogRenderEvent.class, new DhApiBeforeFogRenderEvent() {
+            @Override public void beforeRender(DhApiCancelableEventParam<EventParam> event) {
+                PipelineContext context = PipelineContext.getInstance();
+                if (bound) {
+                    event.cancelEvent();
+                } else if (context.canCaptureDistantHorizonsFrame() && DistantHorizonsNativeBridge.canBorrowNativeTextures()) {
+                    ShaderProgram deferred = context.getProgram(RenderPass.DEFERRED1);
+                    if (deferred != null && deferred.getUniformLocation("ausmLodRadius") >= 0) event.cancelEvent();
+                }
+            }
+        });
         DhApi.events.bind(DhApiBeforeTextureClearEvent.class, new DhApiBeforeTextureClearEvent() {
             @Override public void beforeClear(DhApiCancelableEventParam<DhApiRenderParam> event) {
                 if (!bound) return;
@@ -132,8 +159,19 @@ final class DistantHorizonsShadedBridge {
             ambientOcclusion.setValue(previousAmbientOcclusion, "AUSM shaderpack ambient occlusion");
         }
         ambientOcclusion = null;
+        releaseRadiusSetting();
         bound = false;
         ShadedDistantHorizonsRendering.shaderpackOverrideActive = false;
+    }
+
+    private static void releaseRadiusSetting() {
+        if (overriddenRadiusSetting != null) {
+            if (Float.valueOf(0.0F).equals(overriddenRadiusSetting.getApiValue())) {
+                overriddenRadiusSetting.setValue(previousRadiusOverride, "AUSM terrain depth mask");
+            }
+            overriddenRadiusSetting = null;
+            previousRadiusOverride = null;
+        }
     }
 
     static void release() {
