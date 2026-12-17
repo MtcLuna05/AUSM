@@ -31,6 +31,7 @@ public final class GuiAusmSettings extends MappingSafeGuiScreen {
     private static final int ID_PORTAL_SHADERS = 310;
     private static final int ID_AUTOMATIC_SHADER_DISABLING = 311;
     private static final int ID_UPDATE_CHECKER = 312;
+    private static final int ID_SHADER_PRECOMPILE = 313;
     private static final int ID_BLOOM_SLIDER = 320;
     private static final int ID_DYNAMIC_LIGHTS = 330;
     private static final int ID_LIGHT_MULTIPLIER_SLIDER = 331;
@@ -80,8 +81,9 @@ public final class GuiAusmSettings extends MappingSafeGuiScreen {
             this.buttonList.add(new GuiFlatButton(ID_AUTOMATIC_SHADER_DISABLING, x, 100, buttonWidth, 20,
                     automaticShaderDisablingLabel()));
             this.buttonList.add(new GuiFlatButton(ID_UPDATE_CHECKER, x, 126, buttonWidth, 20, updateCheckerLabel()));
-            this.buttonList.add(new GuiFlatButton(ID_RELOAD_CLIENT_SETTINGS, x, 168, (buttonWidth - 4) / 2, 20, "Reload Settings"));
-            this.buttonList.add(new GuiFlatButton(ID_OPEN_CLIENT_SETTINGS, x + (buttonWidth + 4) / 2, 168,
+            this.buttonList.add(new GuiFlatButton(ID_SHADER_PRECOMPILE, x, 152, buttonWidth, 20, shaderPrecompileLabel()));
+            this.buttonList.add(new GuiFlatButton(ID_RELOAD_CLIENT_SETTINGS, x, 178, (buttonWidth - 4) / 2, 20, "Reload Settings"));
+            this.buttonList.add(new GuiFlatButton(ID_OPEN_CLIENT_SETTINGS, x + (buttonWidth + 4) / 2, 178,
                     (buttonWidth - 4) / 2, 20, "Open Settings"));
         } else if (selectedCategory == ID_CATEGORY_SHADERLESS) {
             this.bloomSlider = new GuiAusmValueSlider(ID_BLOOM_SLIDER, x, 92, buttonWidth,
@@ -190,6 +192,12 @@ public final class GuiAusmSettings extends MappingSafeGuiScreen {
             case ID_UPDATE_CHECKER:
                 if (client != null) client.setUpdateCheckerEnabled(!client.updateCheckerEnabled());
                 break;
+            case ID_SHADER_PRECOMPILE:
+                if (client != null) {
+                    String mode = client.shaderPrecompileMode();
+                    client.setShaderPrecompileMode("all".equals(mode) ? "visit" : "all");
+                }
+                break;
             case ID_DYNAMIC_LIGHTS:
                 if (lights != null && lights.available()) {
                     lights.setEnabled(!lights.enabled());
@@ -281,7 +289,7 @@ public final class GuiAusmSettings extends MappingSafeGuiScreen {
         DynamicLightConfig lights = MainMod.getDynamicLightConfig();
         for (GuiButton button : this.buttonList) {
             int id = MinecraftReflectionCompat.guiButtonId(button);
-            if (id == ID_PORTAL_SHADERS || id == ID_AUTOMATIC_SHADER_DISABLING || id == ID_UPDATE_CHECKER || id == ID_BLOOM_SLIDER
+            if (id == ID_PORTAL_SHADERS || id == ID_AUTOMATIC_SHADER_DISABLING || id == ID_UPDATE_CHECKER || id == ID_SHADER_PRECOMPILE || id == ID_BLOOM_SLIDER
                     || id == ID_SHADERED_LOD_FEATURES
                     || id == ID_RELOAD_CLIENT_SETTINGS || id == ID_OPEN_CLIENT_SETTINGS
                     || id >= ID_SHADERED_LOD_1_SLIDER && id <= ID_SHADERED_LOD_4_SLIDER) {
@@ -323,6 +331,12 @@ public final class GuiAusmSettings extends MappingSafeGuiScreen {
         return "Update Checker: " + (config != null && config.updateCheckerEnabled() ? "ON" : "OFF");
     }
 
+    private String shaderPrecompileLabel() {
+        ClientSettingsConfig config = MainMod.getClientSettingsConfig();
+        String mode = config == null ? "visit" : config.shaderPrecompileMode();
+        return "Shader Compile: " + ("all".equals(mode) ? "AT STARTUP" : "ON VISIT");
+    }
+
     private String shaderedLodFeaturesLabel() {
         ClientSettingsConfig config = MainMod.getClientSettingsConfig();
         return "Shadered LOD Features: "
@@ -349,6 +363,10 @@ public final class GuiAusmSettings extends MappingSafeGuiScreen {
                 case ID_PORTAL_SHADERS -> List.of("Use AUSM shaders for Better Portals child views when available.");
                 case ID_AUTOMATIC_SHADER_DISABLING -> List.of("Disable a restored shader pack at startup to keep the first world load stable.");
                 case ID_UPDATE_CHECKER -> List.of("Check for a newer AUSM release after loading a world. Failures only appear in latest.log.");
+                case ID_SHADER_PRECOMPILE -> List.of(
+                        "At startup: compile the selected pack for known dimensions.",
+                        "On visit: compile each dimension when first entered.",
+                        "Startup mode takes effect the next time the game starts.");
                 case ID_BLOOM_SLIDER -> List.of("Strength of emissive bloom in the vanilla, shaderless renderer.");
                 case ID_SHADERED_LOD_FEATURES -> List.of("Enable AUSM's shadered LOD reductions: resolution tiers, foliage-wave cutoff, and distance fading. Defaults off when Distant Horizons is loaded.");
                 case ID_SHADERED_LOD_1_SLIDER -> List.of("Distance in blocks where the shadered LOD changes from full to half resolution.");

@@ -420,7 +420,7 @@ public final class ShaderBlockIdMap {
                 }
             }
 
-            for (ResourceLocation alias : legacyAliases(parsed.resource())) {
+            for (ResourceLocation alias : legacyAliases(parsed)) {
                 Block aliasBlock = registryBlock(alias);
                 if (aliasBlock != null) {
                     if (parsed.hasStatePredicate()) {
@@ -455,7 +455,7 @@ public final class ShaderBlockIdMap {
             if (block != null) {
                 layerOverrides.put(block, layer);
             }
-            for (ResourceLocation alias : legacyAliases(parsed.resource())) {
+            for (ResourceLocation alias : legacyAliases(parsed)) {
                 Block aliasBlock = registryBlock(alias);
                 if (aliasBlock != null) {
                     layerOverrides.put(aliasBlock, layer);
@@ -474,8 +474,18 @@ public final class ShaderBlockIdMap {
         };
     }
 
-    private static List<ResourceLocation> legacyAliases(ResourceLocation resource) {
+    private static List<ResourceLocation> legacyAliases(ParsedBlockToken token) {
+        ResourceLocation resource = token.resource();
         if (!"minecraft".equals(MinecraftReflectionCompat.resourceNamespace(resource))) {
+            return List.of();
+        }
+
+        // In 1.12 "grass" is the grass block; modern packs also use that
+        // name for the plant. A snowy predicate identifies the ground block.
+        // Applying snowy=false to tallgrass would match its missing property
+        // and override the plant's foliage material with the ground material.
+        if ("grass".equals(MinecraftReflectionCompat.resourcePath(resource))
+                && "snowy".equalsIgnoreCase(token.propertyName())) {
             return List.of();
         }
 

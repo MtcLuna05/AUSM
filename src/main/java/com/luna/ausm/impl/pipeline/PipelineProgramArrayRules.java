@@ -10,7 +10,7 @@ import java.util.List;
 /**
  * Static source-selection rules for indexed program arrays.
  */
-final class PipelineProgramArrayRules {
+public final class PipelineProgramArrayRules {
     private PipelineProgramArrayRules() {
     }
 
@@ -21,12 +21,12 @@ final class PipelineProgramArrayRules {
         return count;
     }
 
-    static int index(ProgramArrayId arrayId, String sourceName) {
+    public static int index(ProgramArrayId arrayId, String sourceName) {
         ShaderProperties.ProgramArrayKey key = ShaderProperties.ProgramArrayKey.parse(sourceName);
         return key == null || key.arrayId() != arrayId ? 0 : key.index();
     }
 
-    static boolean shouldCompile(ProgramArrayId arrayId, int index) {
+    public static boolean shouldCompile(ProgramArrayId arrayId, int index) {
         return switch (arrayId) {
             case SETUP, BEGIN, SHADOWCOMP -> true;
             case PREPARE -> index >= 1;
@@ -35,7 +35,7 @@ final class PipelineProgramArrayRules {
         };
     }
 
-    static RenderPass bindingPass(ProgramArrayId arrayId) {
+    public static RenderPass bindingPass(ProgramArrayId arrayId) {
         return switch (arrayId) {
             case SETUP, BEGIN, PREPARE -> RenderPass.PREPARE;
             case DEFERRED -> RenderPass.DEFERRED;

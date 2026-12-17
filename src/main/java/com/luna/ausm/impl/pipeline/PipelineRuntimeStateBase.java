@@ -130,7 +130,7 @@ abstract class PipelineRuntimeStateBase {
 
     protected final Deque<Object[]> vanillaViewFrustumStateStack = new ArrayDeque<>();
 
-    protected final Map<String, PipelineRuntimeState.CompiledPipelineState> compiledPipelineCache = new LinkedHashMap<>() {
+    protected final Map<String, PipelineRuntimeState.CompiledPipelineState> compiledPipelineCache = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, PipelineRuntimeState.CompiledPipelineState> eldest) {
             if (size() <= COMPILED_PIPELINE_CACHE_LIMIT) {

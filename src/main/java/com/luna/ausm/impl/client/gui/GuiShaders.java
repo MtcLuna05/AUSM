@@ -11,7 +11,6 @@ import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -21,11 +20,8 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.glfw.GLFWDropCallback;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
 
 public class GuiShaders extends MappingSafeGuiScreen {
@@ -53,8 +49,7 @@ public class GuiShaders extends MappingSafeGuiScreen {
     private boolean previewHidden;
     private String notificationText;
     private int notificationTicks;
-    private GLFWDropCallback dropCallback;
-    private GLFWDropCallback previousDropCallback;
+    private ShaderPackDropCallback dropCallback;
     private int focusedControl = -1;
     private int lastMouseX;
     private int lastMouseY;
@@ -808,23 +803,12 @@ public class GuiShaders extends MappingSafeGuiScreen {
             return;
         }
 
-        long window = Display.getWindow();
-        if (window == 0L) {
-            MainMod.LOGGER.debug("Skipping shaderpack drop callback because no GLFW window handle is available.");
-            return;
+        try {
+            dropCallback = ShaderPackDropCallback.install(paths ->
+                    MinecraftReflectionCompat.addScheduledTask(this.mc, () -> handleDroppedFiles(paths)));
+        } catch (LinkageError unavailable) {
+            MainMod.LOGGER.debug("Shaderpack drag and drop is unavailable on this runtime.", unavailable);
         }
-
-        dropCallback = GLFWDropCallback.create((droppedWindow, count, names) -> {
-            List<Path> paths = new ArrayList<>();
-            for (int i = 0; i < count; i++) {
-                String name = GLFWDropCallback.getName(names, i);
-                if (name != null && !name.isBlank()) {
-                    paths.add(Paths.get(name));
-                }
-            }
-            MinecraftReflectionCompat.addScheduledTask(this.mc, () -> handleDroppedFiles(paths));
-        });
-        previousDropCallback = GLFW.glfwSetDropCallback(window, dropCallback);
     }
 
     private void restoreDropCallback() {
@@ -832,13 +816,8 @@ public class GuiShaders extends MappingSafeGuiScreen {
             return;
         }
 
-        long window = Display.getWindow();
-        if (window != 0L) {
-            GLFW.glfwSetDropCallback(window, previousDropCallback);
-        }
-        dropCallback.free();
+        dropCallback.close();
         dropCallback = null;
-        previousDropCallback = null;
     }
 
     private void handleDroppedFiles(List<Path> paths) {

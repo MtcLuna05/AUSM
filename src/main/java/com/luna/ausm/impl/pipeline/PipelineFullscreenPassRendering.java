@@ -181,10 +181,12 @@ abstract class PipelineFullscreenPassRendering extends PipelineWorldFramebufferF
         try {
         PipelineFrameLayerCapture.captureFinalInputs(readBuffer);
 
-        self().logBetterPortalsPipeline("final-pass-start", "target=" + self().describeFramebufferTargetDetailed(target)
-                + ", targetStatus=" + self().framebufferStatus(target)
-                + ", read=" + self().describeDeferredFramebuffer(readBuffer)
-                + ", final=" + self().describePipelineProgram(finalProgram));
+        if (betterPortalsPipelineLogs < PipelineProbeLimits.MAX_BETTER_PORTALS_PIPELINE_LOGS) {
+            self().logBetterPortalsPipeline("final-pass-start", "target=" + self().describeFramebufferTargetDetailed(target)
+                    + ", targetStatus=" + self().framebufferStatus(target)
+                    + ", read=" + self().describeDeferredFramebuffer(readBuffer)
+                    + ", final=" + self().describePipelineProgram(finalProgram));
+        }
         boolean previousScissor = GL11.glGetBoolean(GL11.GL_SCISSOR_TEST);
         boolean previousStencil = GL11.glGetBoolean(GL11.GL_STENCIL_TEST);
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
@@ -248,8 +250,10 @@ abstract class PipelineFullscreenPassRendering extends PipelineWorldFramebufferF
         TextureBinder.restoreDefaultTextureUnit();
         MinecraftReflectionCompat.glStateViewport(0, 0, MinecraftReflectionCompat.framebufferWidth(target), MinecraftReflectionCompat.framebufferHeight(target));
         logShaderedVoidSkyTargetProbe("final-after-draw", target);
-        self().logBetterPortalsPipeline("final-pass-end", "target=" + self().describeFramebufferTargetDetailed(target)
-                + ", targetStatus=" + self().framebufferStatus(target));
+        if (betterPortalsPipelineLogs < PipelineProbeLimits.MAX_BETTER_PORTALS_PIPELINE_LOGS) {
+            self().logBetterPortalsPipeline("final-pass-end", "target=" + self().describeFramebufferTargetDetailed(target)
+                    + ", targetStatus=" + self().framebufferStatus(target));
+        }
         } finally {
             PipelineGpuTiming.end(gpuTimer);
         }

@@ -273,8 +273,10 @@ abstract class PipelineDeferredPassOrchestration extends PipelineContextBase {
                 + " target=" + self().describeFramebufferTarget(target)
                 + " read=" + self().describeDeferredFramebuffer(readBuffer));
         self().logSkyPresentationRouteProbe("world-blit-start", target, readBuffer, programs.get(RenderPass.FINAL));
-        self().logBetterPortalsPipeline("blit-start", "target=" + self().describeFramebufferTargetDetailed(target)
-                + ", targetStatus=" + self().framebufferStatus(target));
+        if (betterPortalsPipelineLogs < PipelineProbeLimits.MAX_BETTER_PORTALS_PIPELINE_LOGS) {
+            self().logBetterPortalsPipeline("blit-start", "target=" + self().describeFramebufferTargetDetailed(target)
+                    + ", targetStatus=" + self().framebufferStatus(target));
+        }
         self().beginTranslucents();
         afterTranslucentsNanos = System.nanoTime();
         self().logBetterPortalsPipeline("after-translucents");

@@ -4,10 +4,15 @@ import com.luna.ausm.api.shader.ShaderPackController;
 import com.luna.ausm.api.shader.ShaderPackInfo;
 import com.luna.ausm.impl.MainMod;
 import com.luna.ausm.impl.pipeline.PipelineContext;
+import com.luna.ausm.api.pipeline.shader.RenderPass;
+import com.luna.ausm.impl.pipeline.shader.ShaderProgram;
 import com.luna.ausm.impl.pipeline.compat.BetterPortalsCompat;
 import com.luna.ausm.impl.util.MinecraftReflectionCompat;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.util.TreeSet;
+import java.util.zip.ZipFile;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,6 +42,110 @@ public class ShaderPackManager implements ShaderPackController {
     private String lastDeferredBetterPortalsCacheKey = "";
     private String compiledPackName = OFF_PACK_NAME;
 
+    /** Called on the render thread after the title screen has been created. */
+    public void precompileAtStartup() {
+        var settings = MainMod.getClientSettingsConfig();
+        String mode = settings == null ? "visit" : settings.shaderPrecompileMode();
+        if (!"all".equals(mode) || isOffPack(selectedPackName) || !isPackAvailable(selectedPackName)) return;
+        ShaderPack pack = openPack(selectedPackName);
+        if (pack == null) return;
+        try {
+            Map<String, String> options = loadOptionOverrides(selectedPackName);
+            TreeSet<Integer> dimensions = new TreeSet<>();
+            dimensions.add(0);
+            dimensions.add(-1);
+            dimensions.add(1);
+            dimensions.addAll(ShaderPackLayout.detect(pack).declaredDimensions());
+            java.util.Collections.addAll(dimensions, net.minecraftforge.common.DimensionManager.getIDs());
+            // These shader environments can be registered only after a world opens.
+            if (net.minecraftforge.fml.common.Loader.isModLoaded("simplevoidworld")) dimensions.add(43);
+            if (net.minecraftforge.fml.common.Loader.isModLoaded("abyssalcraft")) {
+                dimensions.add(50);
+                dimensions.add(51);
+            }
+            discoverPackDimensions(selectedPackName, dimensions);
+            String content = repository.contentFingerprint(selectedPackName);
+            if (content == null) return;
+            Minecraft mc = MinecraftReflectionCompat.minecraft();
+            if (mc != null && mc.loadingScreen != null) {
+                mc.loadingScreen.resetProgressAndMessage("Preparing shaders");
+            }
+            int[] progress = {0};
+            int total = Math.max(1, dimensions.size() * RenderPass.values().length);
+            for (int dimension : dimensions) {
+                ShaderDimensionContext.runWithDimension(dimension, () -> {
+                    ShaderProperties properties = getShaderProperties(selectedPackName, options, dimension);
+                    String key = startupKey(selectedPackName, options, dimension, content, properties);
+                    ShaderStartupPrograms.compile(key, pack, properties, name -> {
+                        if (mc != null && mc.loadingScreen != null) {
+                            mc.loadingScreen.displayLoadingString("Dimension " + dimension + ": " + name);
+                            mc.loadingScreen.setLoadingProgress(Math.min(99, ++progress[0] * 100 / total));
+                        }
+                    });
+                });
+            }
+            com.luna.ausm.impl.pipeline.shader.ShaderProgramBinaryCache.prune();
+        } catch (RuntimeException | LinkageError failure) {
+            MainMod.LOGGER.warn("[ShaderPrecompile] Startup precompilation failed; normal loading remains available", failure);
+        } finally {
+            try { pack.close(); } catch (IOException failure) {
+                MainMod.LOGGER.warn("[ShaderPrecompile] Failed to close shader pack", failure);
+            }
+        }
+    }
+
+    private void discoverPackDimensions(String name, Set<Integer> dimensions) {
+        Path path = repository.directory().resolve(name).normalize();
+        try {
+            if (Files.isDirectory(path.resolve("shaders"))) {
+                try (var entries = Files.list(path.resolve("shaders"))) {
+                    entries.filter(Files::isDirectory).forEach(entry -> addWorldFolder(entry.getFileName().toString(), dimensions));
+                }
+            } else if (Files.isRegularFile(path) && name.endsWith(".zip")) {
+                try (ZipFile zip = new ZipFile(path.toFile())) {
+                    zip.stream().forEach(entry -> {
+                        String entryName = entry.getName();
+                        if (!entryName.startsWith("shaders/world")) return;
+                        int slash = entryName.indexOf('/', "shaders/".length());
+                        if (slash > 0) addWorldFolder(entryName.substring("shaders/".length(), slash), dimensions);
+                    });
+                }
+            }
+        } catch (IOException failure) {
+            MainMod.LOGGER.warn("[ShaderPrecompile] Could not inspect dimension folders in {}", name, failure);
+        }
+    }
+
+    private static void addWorldFolder(String folder, Set<Integer> dimensions) {
+        if (!folder.matches("world-?[0-9]+")) return;
+        try { dimensions.add(Integer.parseInt(folder.substring(5))); }
+        catch (NumberFormatException ignored) { }
+    }
+
+    public ShaderProgram takeStartupProgram(String key, RenderPass pass) {
+        return ShaderStartupPrograms.take(key, pass);
+    }
+
+    public String startupPipelineKey(String packName, Map<String, String> options, int dimension, ShaderProperties properties) {
+        if (!ShaderStartupPrograms.hasPrograms()) return null;
+        String content = repository.contentFingerprint(packName);
+        return content == null ? null : startupKey(packName, options, dimension, content, properties);
+    }
+
+    private static String startupKey(String packName, Map<String, String> options, int dimension, String content, ShaderProperties properties) {
+        String environment = new java.util.TreeMap<>(options) + "|"
+                + new java.util.TreeMap<>(ShaderEnvironmentDefines.defineMap(properties.options()))
+                + "|dh=" + System.getProperty("ausm.dh.shaded", "true");
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(environment.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return packName + "|world" + dimension + "|content=" + content
+                    + "|environment=" + java.util.HexFormat.of().formatHex(digest);
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is required", impossible);
+        }
+    }
+
     public ShaderPackManager(Path minecraftRunDir) {
         repository = new ShaderPackRepository(minecraftRunDir.resolve("shaderpacks"));
         Path configDir = minecraftRunDir.resolve("config").resolve("ausm");
@@ -48,6 +157,7 @@ public class ShaderPackManager implements ShaderPackController {
      * Loads a shader pack by its folder/zip name.
      */
     public boolean loadPack(String packName) {
+        if (packName == null || !packName.equals(selectedPackName)) ShaderStartupPrograms.clear();
         if (isOffPack(packName)) {
             MainMod.LOGGER.info("Disabling shaderpack.");
             selectedPackName = OFF_PACK_NAME;
@@ -222,6 +332,7 @@ public class ShaderPackManager implements ShaderPackController {
     }
 
     public void reloadPack() {
+        ShaderStartupPrograms.clear();
         if ((selectedPackName.startsWith("ComplementaryUnbound") || selectedPackName.startsWith("ComplementaryReimagined"))
                 && selectedPackName.endsWith(".zip")) {
             String generatedPack = selectedPackName.substring(0, selectedPackName.length() - ".zip".length()) + " + AUSM 1.12.2 Patches";
@@ -743,6 +854,7 @@ public class ShaderPackManager implements ShaderPackController {
         if (currentPackTarget && currentOptionOverrides.equals(copy)) {
             return;
         }
+        ShaderStartupPrograms.clear();
 
         ShaderProperties properties = getShaderProperties(packName, copy);
         saveOptionOverrides(packName, copy);

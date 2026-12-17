@@ -1,7 +1,9 @@
 package com.luna.ausm.impl.mixin.compat;
 
 import com.luna.ausm.impl.client.GnetumRenderProbe;
+import com.luna.ausm.impl.client.GnetumCompatibility;
 import com.luna.ausm.impl.pipeline.PipelineFrameLayerCapture;
+import com.luna.ausm.impl.pipeline.PipelineContext;
 import com.luna.ausm.impl.util.MinecraftReflectionCompat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.shader.Framebuffer;
@@ -44,13 +46,15 @@ public class GnetumFramebufferManagerMixin {
         Framebuffer target = MinecraftReflectionCompat.minecraftFramebuffer(minecraft);
         PipelineFrameLayerCapture.recordExternalFramebufferForensics("gnetum-before-hud-blit", target);
         GnetumRenderProbe.record("blit-before", this);
+        GnetumCompatibility.prepareHudTexture();
     }
 
     @Inject(method = "blit(DD)V", at = @At("RETURN"), require = 0)
     private void ausm$afterGnetumBlit(double width, double height, CallbackInfo ci) {
         Minecraft minecraft = MinecraftReflectionCompat.minecraft();
-        PipelineFrameLayerCapture.recordExternalFramebufferForensics("gnetum-after-hud-blit",
-                MinecraftReflectionCompat.minecraftFramebuffer(minecraft));
+        Framebuffer target = MinecraftReflectionCompat.minecraftFramebuffer(minecraft);
+        PipelineContext.getInstance().externalHudComposited(target);
+        PipelineFrameLayerCapture.recordExternalFramebufferForensics("gnetum-after-hud-blit", target);
         GnetumRenderProbe.record("blit-after", this);
     }
 }

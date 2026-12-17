@@ -12,6 +12,7 @@ public final class ClientSettingsConfig {
     private static final String PORTAL_SHADERS_KEY = "portalShaders";
     private static final String AUTOMATIC_SHADER_DISABLING_KEY = "automaticShaderDisabling";
     private static final String UPDATE_CHECKER_KEY = "updateChecker";
+    private static final String SHADER_PRECOMPILE_KEY = "shaderPrecompile";
     private static final String SHADERLESS_BLOOM_INTENSITY_KEY = "shaderlessBloomIntensity";
     private static final String SHADERED_LOD_1_RADIUS_BLOCKS_KEY = "shaderedLod1RadiusBlocks";
     private static final String SHADERED_LOD_2_RADIUS_BLOCKS_KEY = "shaderedLod2RadiusBlocks";
@@ -31,6 +32,7 @@ public final class ClientSettingsConfig {
     private volatile boolean portalShaders = true;
     private volatile boolean automaticShaderDisabling = true;
     private volatile boolean updateChecker = true;
+    private volatile String shaderPrecompile = "visit";
     private volatile float shaderlessBloomIntensity = DEFAULT_SHADERLESS_BLOOM_INTENSITY;
     private volatile int shaderedLod1RadiusBlocks = DEFAULT_LOD_1_RADIUS_BLOCKS;
     private volatile int shaderedLod2RadiusBlocks = DEFAULT_LOD_2_RADIUS_BLOCKS;
@@ -55,6 +57,7 @@ public final class ClientSettingsConfig {
         }
 
         boolean shouldWriteMissingDefaults = !properties.containsKey(PORTAL_SHADERS_KEY)
+                || !properties.containsKey(SHADER_PRECOMPILE_KEY)
                 || !properties.containsKey(AUTOMATIC_SHADER_DISABLING_KEY)
                 || !properties.containsKey(UPDATE_CHECKER_KEY)
                 || !properties.containsKey(SHADERLESS_BLOOM_INTENSITY_KEY)
@@ -69,6 +72,9 @@ public final class ClientSettingsConfig {
                 properties.getProperty(AUTOMATIC_SHADER_DISABLING_KEY, "true").trim()
         );
         updateChecker = Boolean.parseBoolean(properties.getProperty(UPDATE_CHECKER_KEY, "true").trim());
+        String precompile = properties.getProperty(SHADER_PRECOMPILE_KEY, "visit").trim().toLowerCase(java.util.Locale.ROOT);
+        shaderPrecompile = precompile.equals("all") ? "all" : "visit";
+        shouldWriteMissingDefaults |= !precompile.equals(shaderPrecompile);
         shaderlessBloomIntensity = parseFloat(
                 properties,
                 SHADERLESS_BLOOM_INTENSITY_KEY,
@@ -102,6 +108,13 @@ public final class ClientSettingsConfig {
 
     public boolean portalShadersEnabled() {
         return portalShaders;
+    }
+
+    public String shaderPrecompileMode() { return shaderPrecompile; }
+
+    public void setShaderPrecompileMode(String mode) {
+        shaderPrecompile = "all".equals(mode) ? "all" : "visit";
+        save();
     }
 
     public void setPortalShadersEnabled(boolean enabled) {
@@ -202,6 +215,7 @@ public final class ClientSettingsConfig {
         properties.setProperty(PORTAL_SHADERS_KEY, Boolean.toString(portalShaders));
         properties.setProperty(AUTOMATIC_SHADER_DISABLING_KEY, Boolean.toString(automaticShaderDisabling));
         properties.setProperty(UPDATE_CHECKER_KEY, Boolean.toString(updateChecker));
+        properties.setProperty(SHADER_PRECOMPILE_KEY, shaderPrecompile);
         properties.setProperty(SHADERLESS_BLOOM_INTENSITY_KEY, Float.toString(shaderlessBloomIntensity));
         properties.setProperty(SHADERED_LOD_1_RADIUS_BLOCKS_KEY, Integer.toString(shaderedLod1RadiusBlocks));
         properties.setProperty(SHADERED_LOD_2_RADIUS_BLOCKS_KEY, Integer.toString(shaderedLod2RadiusBlocks));
@@ -230,6 +244,8 @@ public final class ClientSettingsConfig {
                     automaticShaderDisabling=true
                     # Check GitHub releases after loading a world and notify only when a newer AUSM version exists.
                     updateChecker=true
+                    # Compile the selected pack for known dimensions at startup (all), or on first visit (visit).
+                    shaderPrecompile=visit
                     # Shaderless emissive bloom multiplier.
                     shaderlessBloomIntensity=0.85
                     # Shadered quality LOD boundaries in blocks. Foliage waving stops at LOD 2.

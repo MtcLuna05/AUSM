@@ -49,7 +49,7 @@ public final class EuphoriaEntreePackGenerator {
     private static final String NATIVE_ENTREE_TAR_SHA256 = "1025144fba3cebec88e39bc15231d17bb16430a4ddfbc6975c93c5140415a065";
     private static final String NATIVE_EUPHORIA_TAR_SHA256 = "bfb06adddad37b81f90101c3a5203f40742c375a22d94f5d85c3070820ee7c8c";
     private static final String EUPHORIA_MARKER = "// Euphoria Patches 1.9.3";
-    private static final String GENERATOR_VERSION = "ausm-entree-euphoria-v13";
+    private static final String GENERATOR_VERSION = "ausm-entree-euphoria-v14";
     private static final String MARKER_FILE = ".ausm-euphoria-entree-version";
     private static final String STAGING_NAME = ".ausm-entree-euphoria-staging";
     private static final String PREVIOUS_NAME = ".ausm-entree-euphoria-previous";
@@ -809,7 +809,7 @@ public final class EuphoriaEntreePackGenerator {
         }
     }
 
-    private static boolean mergeBlockMappingValues(List<String> lines, int id, String values) {
+    static boolean mergeBlockMappingValues(List<String> lines, int id, String values) {
         if (values.isBlank()) return false;
         boolean found = false;
         boolean changed = false;

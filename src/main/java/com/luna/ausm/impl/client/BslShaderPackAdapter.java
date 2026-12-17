@@ -38,6 +38,7 @@ final class BslShaderPackAdapter implements ShaderPackFamilyAdapter {
 
     @Override
     public void applyVisualPatches(ShaderPackPatchContext context) throws IOException {
+        BiomesOPlentyFoliagePatch.apply(context.shader("block.properties"), 10000, 10200, 10300, 10500);
         Bsl112CompatibilityPatches.inject(context.packRoot());
         BslAstralConstellationPatch.inject(context.packRoot());
     }

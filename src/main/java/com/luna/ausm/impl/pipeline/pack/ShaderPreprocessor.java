@@ -160,6 +160,7 @@ public class ShaderPreprocessor {
                 .map(String::trim)
                 .anyMatch(line -> LATE_PI_DECLARATION_PATTERN.matcher(line).matches());
 
+        String programDefines = getProgramDefines(pass, programName);
         StringBuilder finalSource = new StringBuilder();
         for (String line : rawLines) {
             String trimmed = line.trim();
@@ -167,7 +168,7 @@ public class ShaderPreprocessor {
                 continue;
             }
 
-            String processed = applyOptionOverride(line, sourceOptions);
+            String processed = applyOptionOverride(line, sourceOptions, programDefines);
             if (requiresUnboundLatePiCompatibility
                     && LATE_PI_DECLARATION_PATTERN.matcher(processed.trim()).matches()) {
                 processed = "// AUSM supplies pi in the generated prelude.";
@@ -189,7 +190,7 @@ public class ShaderPreprocessor {
         }
         out.append(getOptiFineEnvironmentDefines(preludeOptions, glslVersion, directives)).append("\n");
         out.append(getRenderStageDefines()).append("\n");
-        out.append(getProgramDefines(pass, programName)).append("\n");
+        out.append(programDefines).append("\n");
         if (isDistantHorizonsPass(pass) && rawLines.stream().anyMatch(line -> line.contains("DH_BLOCK_"))) {
             out.append(DISTANT_HORIZONS_FRAGMENT_COMPAT).append("\n");
         }
@@ -539,11 +540,17 @@ public class ShaderPreprocessor {
                 """;
     }
 
-    private static String applyOptionOverride(String line, ShaderOptions options) {
+    private static String applyOptionOverride(String line, ShaderOptions options, String programDefines) {
         Matcher matcher = DEFINE_PATTERN.matcher(line);
         if (matcher.matches()) {
             String name = matcher.group(1);
-            if (isGeneratedPreludeDefine(name)) {
+            if ((name.startsWith("GBUFFERS_") || name.startsWith("GBUFFER_"))
+                    && !programDefines.contains("#define " + name + '\n')) {
+                // Packs can share a program body by declaring additional pass aliases.
+                return line;
+            }
+            if (isGeneratedPreludeDefine(name)
+                    && (!name.equals("SHADOW") || programDefines.contains("#define SHADOW\n"))) {
                 return "// AUSM generated prelude define already supplied: #define " + name;
             }
 

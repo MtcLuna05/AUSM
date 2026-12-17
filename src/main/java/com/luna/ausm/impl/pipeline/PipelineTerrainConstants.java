@@ -33,7 +33,7 @@ final class PipelineTerrainConstants {
     static final int CHUNK_FADE_WARMUP_FRAMES = 20;
     static final float CHUNK_FADE_DURATION_SECONDS = 0.45f;
     static final int MAX_SHADER_CHUNK_REFRESHES_PER_FRAME = 8;
-    static final int COMPILED_PIPELINE_CACHE_LIMIT = 4;
+    static final int COMPILED_PIPELINE_CACHE_LIMIT = 16;
 
     // Keep the provider set small enough to refresh at normal walking speed.
     // Reusing a one-block-old map made the shadow visibly detach from the

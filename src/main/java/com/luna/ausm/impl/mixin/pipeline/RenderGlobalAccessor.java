@@ -1,5 +1,6 @@
 package com.luna.ausm.impl.mixin.pipeline;
 
+import java.util.List;
 import java.util.Set;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.ChunkRenderContainer;
@@ -16,6 +17,9 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface RenderGlobalAccessor {
     @Accessor(value = "field_147595_R", remap = false)
     void ausm$setDisplayListEntitiesDirty(boolean dirty);
+
+    @Accessor(value = "field_72755_R", remap = false)
+    List<?> ausm$renderInfos();
 
     @Accessor(value = "field_175008_n", remap = false)
     ViewFrustum ausm$viewFrustum();

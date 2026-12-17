@@ -1,5 +1,16 @@
 # Unreleased
 
+# 1.0.10
+
+- Capped reusable shader-adapter application messages to one per adapter family per client session.
+- Made the shader screen usable on runtimes without GLFW drag-and-drop support.
+- Preserved BSL's `SHADOW` option in non-shadow programs during shader preprocessing.
+- Preprocessed dimension mappings and resolved named shader folders using numeric IDs or registered Forge dimension type names.
+- Applied dimension-specific program enable expressions to both normal and indexed shader programs, and expanded expression evaluation to support numeric comparisons.
+- Kept compiled programs when reloading the same dimension, expanded the dimension cache, and enabled startup precompilation with Custom Main Menu.
+- Added a choice between compiling known dimensions at startup and compiling each dimension on first visit.
+- Bounded Complementary light-shaft shadow fetches to the size of the bound texture.
+
 # 1.0.9
 
 - Split generated 1.12.2 shader patches into a reusable visual/optimization layer and a structurally validated Complementary-family adapter, ready for additional shader-family adapters.

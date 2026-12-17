@@ -36,6 +36,18 @@ final class ShaderPropertiesPreprocessor {
         return properties;
     }
 
+    static Properties loadFile(ShaderPack pack, ShaderPackLayout layout, String path) {
+        StringBuilder active = new StringBuilder();
+        appendActiveProperties(pack, layout, path, ShaderOptions.empty(), active, new HashSet<>());
+        Properties properties = new Properties();
+        try {
+            properties.load(new StringReader(active.toString()));
+        } catch (IOException e) {
+            MainMod.LOGGER.error("[ShaderProperties] Failed to parse {}", path, e);
+        }
+        return properties;
+    }
+
     private static void appendActiveProperties(
             ShaderPack pack,
             ShaderPackLayout layout,

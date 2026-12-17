@@ -54,6 +54,7 @@ public class MainLoadingPlugin implements IFMLLoadingPlugin {
                 "com.luna.ausm.impl.core.ParticleCullingThreadTransformer",
                 "com.luna.ausm.impl.core.StorageDrawersRendererTransformer",
                 "com.luna.ausm.impl.core.DraconicRenderedEmissionTransformer",
+                "com.luna.ausm.impl.core.ActuallyAdditionsLaserTransformer",
                 "com.luna.ausm.impl.core.ZenUtilsCleanMixTransformer"
         };
     }

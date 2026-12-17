@@ -54,6 +54,13 @@ final class PipelineGpuTiming {
     static final int COMPOSITE_ARRAY = 32;
     static final int TERRAIN_SOLID_SCALAR_DRAWS = 33;
     static final int TERRAIN_SOLID_INDIRECT_DRAWS = 34;
+    static final int FULLSCREEN_PREFILL = 35;
+    static final int FULLSCREEN_DRAW = 36;
+    static final int FRAMEBUFFER_CLEAR = 37;
+    static final int CUTOUT_DEPTH = 38;
+    static final int DISTANT_HORIZONS = 39;
+    static final int TERRAIN_SOLID_DEPTH = 40;
+    static final int TERRAIN_CUTOUT_MIPPED_DEPTH = 41;
 
     private static final String[] SCOPE_NAMES = {
             "frame", "shadow", "shadowTerrain", "shadowEntities", "shadowBlockEntities", "shadowPost",
@@ -63,7 +70,8 @@ final class PipelineGpuTiming {
             "terrainTranslucent", "terrainTripwire", "terrainDestroy", "compositeBase",
             "composite1", "composite2", "composite3", "composite4", "composite5",
             "composite6", "composite7", "compositeArray", "terrainSolidScalarDraws",
-            "terrainSolidIndirectDraws"
+            "terrainSolidIndirectDraws", "fullscreenPrefill", "fullscreenDraw", "framebufferClear", "cutoutDepth",
+            "distantHorizons", "solidDepth", "cutoutMippedDepth"
     };
     private static final int SCOPE_COUNT = SCOPE_NAMES.length;
     private static final int SLOT_COUNT = 256;

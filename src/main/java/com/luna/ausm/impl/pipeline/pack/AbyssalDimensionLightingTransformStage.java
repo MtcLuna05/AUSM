@@ -54,9 +54,12 @@ public final class AbyssalDimensionLightingTransformStage implements ShaderTrans
         withTints = disableDreadlandsLightShafts(withTints);
         // Dimension and user-option defines are emitted after #version. Evaluate
         // them at the lighting include, after common.glsl has defined settings.
-        int insertAt = withTints.indexOf("#ifndef INCLUDE_LIGHT_AND_AMBIENT_COLORS");
-        if (insertAt < 0) return source;
-        return withTints.substring(0, insertAt) + LIGHTING + '\n' + withTints.substring(insertAt);
+        String includeGuard = "#ifndef INCLUDE_LIGHT_AND_AMBIENT_COLORS";
+        if (!withTints.contains(includeGuard)) return source;
+        // The same include can occur in multiple conditional branches. Its
+        // first textual occurrence need not be active for Nether or End.
+        return withTints.replace(includeGuard,
+                "#ifndef AUSM_ABYSSAL_LIGHT_TINT\n" + LIGHTING + "#endif\n" + includeGuard);
     }
 
     private static String disableDreadlandsLightShafts(String source) {

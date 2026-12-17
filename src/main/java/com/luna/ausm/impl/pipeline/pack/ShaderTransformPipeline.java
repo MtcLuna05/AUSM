@@ -29,6 +29,7 @@ public final class ShaderTransformPipeline {
             new EntityAdvancedMaterialFallbackTransformStage(),
             new FullscreenBuiltinTransformStage(),
             new HandWaterRefractionCompatibilityTransformStage(),
+            new VolumetricShadowBoundsTransformStage(),
             new CompositeDepthSmoothTransformStage(),
             new UnderwaterFogCompatibilityTransformStage(),
             new LegacyIntModuloTransformStage(),

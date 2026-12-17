@@ -121,6 +121,8 @@ abstract class PipelineVanillaTerrainMaintenance extends PipelineBetterPortalsUp
             return 0;
         }
 
+        // Bulk terrain recovery uses Forge's worker queue. The main camera still
+        // promotes nearby sections and player edits through its normal priority rules.
         chunksToUpdate.clear();
         int scheduled = 0;
         for (RenderChunk renderChunk : renderChunks) {
@@ -128,7 +130,7 @@ abstract class PipelineVanillaTerrainMaintenance extends PipelineBetterPortalsUp
                 continue;
             }
             self().assignRenderChunkWorld(renderChunk, world);
-            MinecraftReflectionCompat.invoke(renderChunk, new String[]{"func_178575_a", "setNeedsUpdate"}, new Class<?>[]{boolean.class}, true);
+            MinecraftReflectionCompat.invoke(renderChunk, new String[]{"func_178575_a", "setNeedsUpdate"}, new Class<?>[]{boolean.class}, false);
             chunksToUpdate.add(renderChunk);
             scheduled++;
         }

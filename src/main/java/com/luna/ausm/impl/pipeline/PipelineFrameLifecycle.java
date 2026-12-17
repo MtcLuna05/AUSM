@@ -110,7 +110,12 @@ abstract class PipelineFrameLifecycle extends PipelineWorldRenderScopeBase {
             updateSmoothedWetness(mc);
             updateEndFlashState(mc);
         }
-        pingPongManager.beginFrameWithInitialTarget(fallbackColorAttachment(), self().frameClearAttachments(resetTemporalHistory));
+        int clearTimer = PipelineGpuTiming.begin(PipelineGpuTiming.FRAMEBUFFER_CLEAR);
+        try {
+            pingPongManager.beginFrameWithInitialTarget(fallbackColorAttachment(), self().frameClearAttachments(resetTemporalHistory));
+        } finally {
+            PipelineGpuTiming.end(clearTimer);
+        }
         self().logTemporalHistoryResetIfNeeded(resetTemporalHistory);
         self().runSetupComputesIfNeeded();
         self().runFullscreenPasses(ProgramArrayId.BEGIN);

@@ -474,13 +474,13 @@ abstract class PipelineDeferredPassOrchestration3 extends PipelineDeferredPassOr
             }
             covered++;
             self().assignRenderChunkWorld(renderChunk, world);
-            if (MinecraftReflectionCompat.callBoolean(renderChunk, new String[]{"func_178571_g", "needsUpdate"}, MinecraftReflectionCompat.NO_PARAMETERS, false) || chunksToUpdate.contains(renderChunk)) {
+            if (MinecraftReflectionCompat.callBoolean(renderChunk, new String[]{"func_178569_m", "needsUpdate"}, MinecraftReflectionCompat.NO_PARAMETERS, false) || chunksToUpdate.contains(renderChunk)) {
                 if (processed >= maxSections) {
                     return new ClientChunkRenderScheduleResult(scheduled, covered, sectionY + 1, false, requiredSections);
                 }
                 continue;
             }
-            MinecraftReflectionCompat.invoke(renderChunk, new String[]{"func_178575_a", "setNeedsUpdate"}, new Class<?>[]{boolean.class}, true);
+            MinecraftReflectionCompat.invoke(renderChunk, new String[]{"func_178575_a", "setNeedsUpdate"}, new Class<?>[]{boolean.class}, false);
             chunksToUpdate.add(renderChunk);
             scheduled++;
             if (processed >= maxSections) {
@@ -554,13 +554,13 @@ abstract class PipelineDeferredPassOrchestration3 extends PipelineDeferredPassOr
             processed++;
             covered++;
             self().assignRenderChunkWorld(renderChunk, world);
-            if (MinecraftReflectionCompat.callBoolean(renderChunk, new String[]{"func_178571_g", "needsUpdate"}, MinecraftReflectionCompat.NO_PARAMETERS, false) || chunksToUpdate.contains(renderChunk)) {
+            if (MinecraftReflectionCompat.callBoolean(renderChunk, new String[]{"func_178569_m", "needsUpdate"}, MinecraftReflectionCompat.NO_PARAMETERS, false) || chunksToUpdate.contains(renderChunk)) {
                 if (processed >= maxSections) {
                     return new ClientChunkRenderScheduleResult(scheduled, covered, sectionY + 1, false, requiredSections);
                 }
                 continue;
             }
-            MinecraftReflectionCompat.invoke(renderChunk, new String[]{"func_178575_a", "setNeedsUpdate"}, new Class<?>[]{boolean.class}, true);
+            MinecraftReflectionCompat.invoke(renderChunk, new String[]{"func_178575_a", "setNeedsUpdate"}, new Class<?>[]{boolean.class}, false);
             chunksToUpdate.add(renderChunk);
             scheduled++;
             if (processed >= maxSections) {

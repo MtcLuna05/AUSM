@@ -267,9 +267,11 @@ abstract class PipelineShadowEntityCulling extends PipelineShadowCamera {
             unbindBuffers.setAccessible(true);
 
             captureRenderState.invoke(renderGlobal, partialTicks);
+            int lodTimer = PipelineGpuTiming.begin(PipelineGpuTiming.DISTANT_HORIZONS);
             try {
                 renderLods.invoke(clientApiInstance);
             } finally {
+                PipelineGpuTiming.end(lodTimer);
                 unbindBuffers.invoke(null);
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {

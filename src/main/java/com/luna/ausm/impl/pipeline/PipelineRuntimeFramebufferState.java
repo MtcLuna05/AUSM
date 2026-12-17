@@ -297,7 +297,7 @@ abstract class PipelineRuntimeFramebufferState extends PipelineRuntimeLightingSt
         return count;
     }
 
-    protected void compileComputePrograms(ShaderPack pack, ShaderProperties properties) {
+    protected void compileComputePrograms(ShaderPack pack, ShaderProperties properties, String startupKey) {
         computeProgramArrays.clear();
         for (ProgramArrayId arrayId : ProgramArrayId.values()) {
             List<ComputeProgram> compiled = PipelineRuntimeState.compileComputeList(
@@ -305,20 +305,21 @@ abstract class PipelineRuntimeFramebufferState extends PipelineRuntimeLightingSt
                     properties,
                     arrayId,
                     packDirectives.computeDirectives().computeArrays().getOrDefault(arrayId, List.of()),
-                    packDirectives
+                    packDirectives,
+                    startupKey
             );
             if (!compiled.isEmpty()) {
                 computeProgramArrays.put(arrayId, compiled);
             }
         }
-        shadowComputePrograms = PipelineRuntimeState.compileComputeList(pack, properties, null, packDirectives.computeDirectives().shadowComputes(), packDirectives);
-        finalComputePrograms = PipelineRuntimeState.compileComputeList(pack, properties, null, packDirectives.computeDirectives().finalComputes(), packDirectives);
+        shadowComputePrograms = PipelineRuntimeState.compileComputeList(pack, properties, null, packDirectives.computeDirectives().shadowComputes(), packDirectives, startupKey);
+        finalComputePrograms = PipelineRuntimeState.compileComputeList(pack, properties, null, packDirectives.computeDirectives().finalComputes(), packDirectives, startupKey);
     }
 
-    protected void compileFullscreenArrayPrograms(ShaderPack pack, ShaderProperties properties) {
+    protected void compileFullscreenArrayPrograms(ShaderPack pack, ShaderProperties properties, String startupKey) {
         fullscreenArrayPrograms.clear();
         for (ProgramArrayId arrayId : ProgramArrayId.values()) {
-            List<FullscreenArrayProgram> compiled = self().compileFullscreenArrayList(pack, properties, arrayId);
+            List<FullscreenArrayProgram> compiled = self().compileFullscreenArrayList(pack, properties, arrayId, startupKey);
             if (!compiled.isEmpty()) {
                 fullscreenArrayPrograms.put(arrayId, compiled);
             }
@@ -328,7 +329,8 @@ abstract class PipelineRuntimeFramebufferState extends PipelineRuntimeLightingSt
     protected List<FullscreenArrayProgram> compileFullscreenArrayList(
             ShaderPack pack,
             ShaderProperties properties,
-            ProgramArrayId arrayId
+            ProgramArrayId arrayId,
+            String startupKey
     ) {
         List<ShaderProgramSource> sources = programSet.programArray(arrayId);
         if (sources.isEmpty()) {
@@ -359,7 +361,9 @@ abstract class PipelineRuntimeFramebufferState extends PipelineRuntimeLightingSt
             );
             self().applyFallbackDefaultDrawBuffers(arrayProgram);
             ShaderLoadingScreen.step("Compiling " + source.name());
-            ShaderProgram shaderProgram = ShaderCompiler.compileSource(pack, properties, source, bindingPass, packDirectives);
+            ShaderProgram shaderProgram = com.luna.ausm.impl.pipeline.pack.ShaderStartupPrograms.takeExtra(startupKey, arrayId, source.name());
+            if (shaderProgram == null) shaderProgram = ShaderCompiler.compileSource(pack, properties, source, bindingPass, packDirectives);
+            else MainMod.LOGGER.info("[ShaderPrecompile] Reused indexed program {}", source.name());
             if (shaderProgram != null) {
                 arrayProgram.setShaderProgram(shaderProgram);
                 compiled.add(arrayProgram);
@@ -397,7 +401,8 @@ abstract class PipelineRuntimeFramebufferState extends PipelineRuntimeLightingSt
             ShaderProperties properties,
             ProgramArrayId arrayId,
             List<ComputeProgramSource> sources,
-            ShaderPackDirectives directives
+            ShaderPackDirectives directives,
+            String startupKey
     ) {
         if (sources.isEmpty()) {
             return List.of();
@@ -409,7 +414,9 @@ abstract class PipelineRuntimeFramebufferState extends PipelineRuntimeLightingSt
                 continue;
             }
             ShaderLoadingScreen.step("Compiling " + source.name());
-            ComputeProgram program = ComputeProgram.compile(pack, properties, source, directives);
+            ComputeProgram program = com.luna.ausm.impl.pipeline.pack.ShaderStartupPrograms.takeCompute(startupKey, arrayId, source);
+            if (program == null) program = ComputeProgram.compile(pack, properties, source, directives);
+            else MainMod.LOGGER.info("[ShaderPrecompile] Reused compute program {}", source.name());
             if (program != null) {
                 compiled.add(program);
             }
