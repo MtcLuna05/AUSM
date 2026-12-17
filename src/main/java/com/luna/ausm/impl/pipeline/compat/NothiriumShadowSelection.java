@@ -90,7 +90,15 @@ abstract class NothiriumShadowSelection extends NothiriumShadowReflectionBinding
             int distanceCulled = 0;
             int frustumCulled = 0;
             int worldHeight = NothiriumShadowRenderer.shadowWorldHeight();
-            for (Object chunk : chunks) {
+            // The provider array covers the whole render distance in every
+            // direction. Visit only the slots which the distance and height
+            // tests below can accept, in array order.
+            NothiriumSectionGrid grid = maxDistance >= 0.0D
+                    ? self().shadowSectionGrid(reflection, provider, chunks) : null;
+            int candidateCount = grid == null ? chunks.length
+                    : grid.findNear(cameraX, cameraY, cameraZ, maxDistance, worldHeight);
+            for (int candidate = 0; candidate < candidateCount; candidate++) {
+                Object chunk = chunks[grid == null ? candidate : grid.slot(candidate)];
                 if (chunk == null) {
                     continue;
                 }
@@ -209,6 +217,46 @@ abstract class NothiriumShadowSelection extends NothiriumShadowReflectionBinding
         }
     }
 
+    protected NothiriumSectionGrid shadowSectionGrid(NothiriumShadowRenderer.Reflection reflection,
+                                                     Object provider, Object[] chunks)
+            throws ReflectiveOperationException {
+        if (shadowSectionGridSource != chunks) {
+            shadowSectionGrid = self().readShadowSectionGrid(reflection, provider, chunks);
+            shadowSectionGridSource = chunks;
+        }
+        return shadowSectionGrid;
+    }
+
+    /**
+     * Nothirium allocates a new array whenever the grid changes, and only moves
+     * a section by whole grid widths afterwards. One full check per array is
+     * therefore enough to trust its layout.
+     */
+    protected NothiriumSectionGrid readShadowSectionGrid(NothiriumShadowRenderer.Reflection reflection,
+                                                         Object provider, Object[] chunks)
+            throws ReflectiveOperationException {
+        if (reflection.providerGridSizes == null) {
+            return null;
+        }
+        int sizeX = reflection.providerGridSizes[0].getInt(provider);
+        int sizeY = reflection.providerGridSizes[1].getInt(provider);
+        int sizeZ = reflection.providerGridSizes[2].getInt(provider);
+        if (sizeX <= 0 || sizeY <= 0 || sizeZ <= 0 || (long) sizeX * sizeY * sizeZ != chunks.length) {
+            return null;
+        }
+        NothiriumSectionGrid grid = new NothiriumSectionGrid(sizeX, sizeY, sizeZ);
+        for (int index = 0; index < chunks.length; index++) {
+            if (chunks[index] == null) {
+                continue;
+            }
+            NothiriumShadowRenderer.ChunkOrigin origin = self().chunkOrigin(reflection, chunks[index]);
+            if (!grid.holds(index, origin.x, origin.y, origin.z)) {
+                return null;
+            }
+        }
+        return grid;
+    }
+
     protected boolean canReuseShadowSelection(NothiriumShadowRenderer.Reflection reflection, Object provider, Object[] chunks,
                                               double cameraX, double cameraY, double cameraZ,
                                               double maxDistance) {
@@ -258,6 +306,8 @@ abstract class NothiriumShadowSelection extends NothiriumShadowReflectionBinding
         cachedShadowSelectionReflection = null;
         cachedShadowSelectionProvider = null;
         cachedShadowSelectionSourceChunks = null;
+        shadowSectionGridSource = null;
+        shadowSectionGrid = null;
         cachedShadowSelectionCameraChunkX = Integer.MIN_VALUE;
         cachedShadowSelectionCameraChunkY = Integer.MIN_VALUE;
         cachedShadowSelectionCameraChunkZ = Integer.MIN_VALUE;

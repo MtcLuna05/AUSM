@@ -42,6 +42,7 @@ abstract class NothiriumShadowReflectionBindings extends NothiriumShadowRenderer
         final MethodHandle getSectionZ;
         final Field chunks;
         final Field providerChunks;
+        final Field[] providerGridSizes;
         final Field dispatcherQueue;
         final Field lastCompileTask;
         final Field lastCompileTaskResult;
@@ -61,7 +62,7 @@ abstract class NothiriumShadowReflectionBindings extends NothiriumShadowRenderer
                    Method isEmpty, Method markDirty, Method releaseBuffers, Method canCompile,
                    Method compileAsync, Method worldUtilIsChunkLoaded, MethodHandle getX, MethodHandle getY, MethodHandle getZ,
                    MethodHandle getSectionX, MethodHandle getSectionY, MethodHandle getSectionZ, Field chunks,
-                   Field providerChunks, Field dispatcherQueue, Field lastCompileTask,
+                   Field providerChunks, Field[] providerGridSizes, Field dispatcherQueue, Field lastCompileTask,
                    Field lastCompileTaskResult, Field lastTimeRecorded, Field lastTimeEnqueued, Field nonemptyVboParts,
                    Object solid, Object cutout, Object cutoutMipped, Object translucent, Object bloom) {
             this.getRenderer = getRenderer;
@@ -94,6 +95,7 @@ abstract class NothiriumShadowReflectionBindings extends NothiriumShadowRenderer
             this.getSectionZ = getSectionZ;
             this.chunks = chunks;
             this.providerChunks = providerChunks;
+            this.providerGridSizes = providerGridSizes;
             this.dispatcherQueue = dispatcherQueue;
             this.lastCompileTask = lastCompileTask;
             this.lastCompileTaskResult = lastCompileTaskResult;
@@ -264,6 +266,7 @@ abstract class NothiriumShadowReflectionBindings extends NothiriumShadowRenderer
                 chunks.setAccessible(true);
                 Field providerChunks = findField(providerBaseClass, "chunks");
                 providerChunks.setAccessible(true);
+                Field[] providerGridSizes = findOptionalProviderGridSizeFields(providerBaseClass);
                 Field dispatcherQueue = findOptionalDispatcherQueueField();
                 Field lastCompileTask = findField(abstractChunkClass, "lastCompileTask");
                 lastCompileTask.setAccessible(true);
@@ -312,6 +315,7 @@ abstract class NothiriumShadowReflectionBindings extends NothiriumShadowRenderer
                         intGetter(getSectionZ),
                         chunks,
                         providerChunks,
+                        providerGridSizes,
                         dispatcherQueue,
                         lastCompileTask,
                         lastCompileTaskResult,
@@ -439,6 +443,22 @@ abstract class NothiriumShadowReflectionBindings extends NothiriumShadowRenderer
                 }
             }
             throw new NoSuchFieldException(name);
+        }
+
+        static Field[] findOptionalProviderGridSizeFields(Class<?> providerClass) {
+            try {
+                Field[] fields = {
+                        findField(providerClass, "gridSizeX"),
+                        findField(providerClass, "gridSizeY"),
+                        findField(providerClass, "gridSizeZ")
+                };
+                for (Field field : fields) {
+                    field.setAccessible(true);
+                }
+                return fields;
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                return null;
+            }
         }
 
         static Field findOptionalDispatcherQueueField() {
