@@ -249,6 +249,12 @@ abstract class NothiriumShadowRendererBase {
 
     protected double cachedShadowSelectionMaxDistance;
 
+    /** The provider array described by {@link #shadowSectionGrid}. */
+    protected Object[] shadowSectionGridSource;
+
+    /** Null when the array does not have the expected layout and has to be scanned in full. */
+    protected NothiriumSectionGrid shadowSectionGrid;
+
     protected final Map<Object, NothiriumShadowRenderer.ChunkOrigin> shadowChunkOrigins = new IdentityHashMap<>();
 
     protected NothiriumShadowRenderer.ShadowSelection shadowSelection;
