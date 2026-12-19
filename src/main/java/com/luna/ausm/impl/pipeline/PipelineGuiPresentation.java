@@ -134,6 +134,15 @@ abstract class PipelineDeferredPassOrchestration0 extends PipelineChunkUpdateTra
         return self().refreshMinecraftFramebufferFromDirectPresentationTexture(target, false);
     }
 
+    public void externalHudComposited(Framebuffer target) {
+        if (isPipelineActive && target != null && externalWorldFramebufferTarget == null
+                && !self().isRenderingBetterPortalsNestedView()
+                && GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING) == MinecraftReflectionCompat.framebufferObject(target)) {
+            // A following GuiScreen should draw over the HUD already on this target.
+            guiTargetContentFrame = pipelineFrameId;
+        }
+    }
+
     public void observePresentationBeforeWorldRendering(Minecraft minecraft) {
         if (!isPipelineActive || externalWorldFramebufferTarget != null || minecraft == null || !directPresentationValid) {
             return;
@@ -453,6 +462,9 @@ abstract class PipelineDeferredPassOrchestration0 extends PipelineChunkUpdateTra
     protected boolean ensureDirectPresentationTexture(int width, int height) {
         if (width <= 0 || height <= 0) {
             return false;
+        }
+        if (directPresentationValid && directPresentationWidth == width && directPresentationHeight == height) {
+            return true;
         }
         if (directPresentationTexture <= 0) {
             directPresentationTexture = GL11.glGenTextures();

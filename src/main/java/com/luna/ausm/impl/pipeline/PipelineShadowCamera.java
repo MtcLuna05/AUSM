@@ -1,7 +1,9 @@
 package com.luna.ausm.impl.pipeline;
 
+import com.luna.ausm.impl.pipeline.compat.NothiriumShadowCoverage;
 import com.luna.ausm.impl.MainMod;
 import com.luna.ausm.impl.mixin.pipeline.RenderGlobalAccessor;
+import com.luna.ausm.impl.mixin.pipeline.ViewFrustumAccessor;
 import com.luna.ausm.impl.pipeline.fbo.ShadowFramebuffer;
 import com.luna.ausm.impl.pipeline.matrix.MatrixState;
 import com.luna.ausm.impl.util.MinecraftReflectionCompat;
@@ -54,6 +56,10 @@ abstract class PipelineShadowCamera extends PipelineLightVoxelInjection {
                 + self().positiveShadowCount(cutoutCount)
                 + self().positiveShadowCount(translucentCount);
         boolean useNothiriumShadowBridge = self().shouldUseNothiriumShadowBridge();
+        int requiredDraws = useNothiriumShadowBridge
+                ? NothiriumShadowCoverage.requiredDraws(
+                        nothiriumShadowRenderer, SPARSE_SHADOW_MIN_TERRAIN_DRAWS)
+                : SPARSE_SHADOW_MIN_TERRAIN_DRAWS;
         // glReadPixels synchronizes the render thread with the GPU. Validate
         // the map while it is warming up. Once accepted, keep the inexpensive
         // CPU submission check on every replacement frame: Nothirium can
@@ -62,7 +68,7 @@ abstract class PipelineShadowCamera extends PipelineLightVoxelInjection {
         if (shadowMapUsable) {
             shadowMapPopulated = drawPopulated;
             boolean currentCoverageReady = !useNothiriumShadowBridge
-                    || terrainDrawCount >= SPARSE_SHADOW_MIN_TERRAIN_DRAWS;
+                    || terrainDrawCount >= requiredDraws;
             shadowMapSparseForSampling = !currentCoverageReady;
             if (!drawPopulated || !currentCoverageReady) {
                 shadowMapUsable = false;
@@ -71,6 +77,11 @@ abstract class PipelineShadowCamera extends PipelineLightVoxelInjection {
             return;
         }
         ShadowFramebuffer.DepthStats stats = shadowFramebuffer.readDepthStats(4);
+        if (stats.nonClear() == 0 && terrainDrawCount >= requiredDraws
+                && requiredDraws < SPARSE_SHADOW_MIN_TERRAIN_DRAWS) {
+            // A small island can fit entirely between the coarse sample points.
+            stats = shadowFramebuffer.readDepthStats(0);
+        }
         boolean populated = terrainPopulated
                 || (!self().shouldUseNothiriumShadowBridge() && stats.nonClear() > 0);
         shadowMapPopulated = populated || drawPopulated;
@@ -79,7 +90,7 @@ abstract class PipelineShadowCamera extends PipelineLightVoxelInjection {
         float verticalDelta = self().cameraVerticalDelta();
         boolean upwardMotion = verticalDelta > SHADOW_UPWARD_CAMERA_DELTA_SUPPRESSION;
         boolean nothiriumTerrainCoverageReady = !useNothiriumShadowBridge
-                || (terrainDrawCount >= SPARSE_SHADOW_MIN_TERRAIN_DRAWS
+                || (terrainDrawCount >= requiredDraws
                 && stats.nonClear() >= SPARSE_SHADOW_MIN_NON_CLEAR_SAMPLES);
         if (nothiriumTerrainCoverageReady) {
             shadowMapCoverageStableFrames = Math.min(SPARSE_SHADOW_STABLE_FRAMES, shadowMapCoverageStableFrames + 1);
@@ -94,7 +105,7 @@ abstract class PipelineShadowCamera extends PipelineLightVoxelInjection {
         shadowMapUsable = stats.nonClear() > 0
                 && !sparseNothiriumShadow
                 && !unstableSparseShadow;
-        boolean clearAfterFullTerrainSubmission = terrainDrawCount >= SPARSE_SHADOW_MIN_TERRAIN_DRAWS
+        boolean clearAfterFullTerrainSubmission = terrainDrawCount >= requiredDraws
                 && stats.nonClear() == 0;
         if (!shadowMapUsable && drawPopulated && clearAfterFullTerrainSubmission) {
             invalidShadowTerrainFrames++;
@@ -144,20 +155,38 @@ abstract class PipelineShadowCamera extends PipelineLightVoxelInjection {
         MinecraftReflectionCompat.initializeChunkRenderContainer(
                 renderContainer, cameraX, cameraY, cameraZ);
         int fallbackCount = 0;
-        for (RenderChunk renderChunk : renderChunks) {
-            if (renderChunk == null || MinecraftReflectionCompat.renderChunkLayerEmpty(renderChunk, layer)) {
-                continue;
+        int rowWidth = 1;
+        if (viewFrustum.getClass() == ViewFrustum.class && viewFrustum instanceof ViewFrustumAccessor grid) {
+            int countX = grid.ausm$countChunksX();
+            if (countX > 0 && (long) countX * grid.ausm$countChunksY() * grid.ausm$countChunksZ() == renderChunks.length) {
+                rowWidth = countX;
             }
-            BlockPos position = MinecraftReflectionCompat.renderChunkPosition(renderChunk);
-            double dx = MinecraftReflectionCompat.blockPosX(position) + 8.0D - cameraX;
-            double dy = MinecraftReflectionCompat.blockPosY(position) + 8.0D - cameraY;
-            double dz = MinecraftReflectionCompat.blockPosZ(position) + 8.0D - cameraZ;
-            if (maxDistanceSquared >= 0.0D && dx * dx + dy * dy + dz * dz > maxDistanceSquared) {
-                continue;
+        }
+        // Vanilla's linear index is (z * countY + y) * countX + x.
+        // All sections in an X row share the same Y and Z, even after the grid wraps.
+        for (int row = 0; row < renderChunks.length; row += rowWidth) {
+            if (rowWidth > 1 && renderChunks[row] != null) {
+                BlockPos origin = renderChunks[row].getPosition();
+                if (Math.abs(origin.getY() + 8.0D - cameraY) > maxDistance
+                        || Math.abs(origin.getZ() + 8.0D - cameraZ) > maxDistance) {
+                    continue;
+                }
             }
-            MinecraftReflectionCompat.addChunkRenderContainerChunk(
-                    renderContainer, renderChunk, layer);
-            fallbackCount++;
+            for (int index = row; index < row + rowWidth; index++) {
+                RenderChunk renderChunk = renderChunks[index];
+                if (renderChunk == null || renderChunk.getCompiledChunk().isLayerEmpty(layer)) {
+                    continue;
+                }
+                BlockPos position = renderChunk.getPosition();
+                double dx = position.getX() + 8.0D - cameraX;
+                double dy = position.getY() + 8.0D - cameraY;
+                double dz = position.getZ() + 8.0D - cameraZ;
+                if (maxDistanceSquared >= 0.0D && dx * dx + dy * dy + dz * dz > maxDistanceSquared) {
+                    continue;
+                }
+                renderContainer.addRenderChunk(renderChunk, layer);
+                fallbackCount++;
+            }
         }
 
         if (fallbackCount > 0) {

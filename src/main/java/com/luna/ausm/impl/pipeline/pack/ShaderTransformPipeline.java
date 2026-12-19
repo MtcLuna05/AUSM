@@ -15,6 +15,8 @@ public final class ShaderTransformPipeline {
             new OwnedSkyStabilityTransformStage(),
             new AbyssalDimensionLightingTransformStage(),
             new LegacySamplerAliasTransformStage(),
+            new LegacyVertexAttributeTransformStage(),
+            new MakeupSkyBasicTransformStage(),
             new GbuffersBuiltinTransformStage(),
             new ItemAlphaCoverageTransformStage(),
             new ItemGlintCoverageTransformStage(),
@@ -27,6 +29,7 @@ public final class ShaderTransformPipeline {
             new EntityAdvancedMaterialFallbackTransformStage(),
             new FullscreenBuiltinTransformStage(),
             new HandWaterRefractionCompatibilityTransformStage(),
+            new VolumetricShadowBoundsTransformStage(),
             new CompositeDepthSmoothTransformStage(),
             new UnderwaterFogCompatibilityTransformStage(),
             new LegacyIntModuloTransformStage(),
@@ -48,6 +51,7 @@ public final class ShaderTransformPipeline {
         for (ShaderTransformStage stage : STAGES) {
             transformed = stage.apply(transformed, parameters);
         }
+        transformed = AdvancedRocketrySkyTransform.apply(transformed, parameters);
         return new TerrainShaderGpuProbeTransformStage().apply(transformed, parameters);
     }
 }

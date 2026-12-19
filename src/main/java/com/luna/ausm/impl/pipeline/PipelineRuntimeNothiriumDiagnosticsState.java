@@ -258,7 +258,15 @@ abstract class PipelineRuntimeDiagnosticsState3 extends PipelineRuntimeDiagnosti
     }
 
     protected void logShaderlessWorldFramebufferHandoff(String stage, String detail) {
-        // Explicit frame-handoff diagnostics are disabled outside focused investigations.
+        if (shaderlessWorldFramebufferHandoffLogs++ >= 32) {
+            return;
+        }
+        MainMod.LOGGER.info(
+                "[AUSMShaderlessWorldFramebufferHandoff] stage={} frame={} detail={} gl={}",
+                stage,
+                clientRenderFrameNanos,
+                detail,
+                PipelineRuntimeState.glStateSummary());
     }
 
     protected String sampleFramebufferForHandoff(int framebuffer, int width, int height) {

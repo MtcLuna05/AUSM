@@ -21,11 +21,8 @@ import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.glfw.GLFWDropCallback;
 import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
 
 public class GuiShaders extends MappingSafeGuiScreen {
@@ -53,8 +50,6 @@ public class GuiShaders extends MappingSafeGuiScreen {
     private boolean previewHidden;
     private String notificationText;
     private int notificationTicks;
-    private GLFWDropCallback dropCallback;
-    private GLFWDropCallback previousDropCallback;
     private int focusedControl = -1;
     private int lastMouseX;
     private int lastMouseY;
@@ -503,22 +498,22 @@ public class GuiShaders extends MappingSafeGuiScreen {
         int topBandBottom = 46;
         int bottomBandTop = Math.max(topBandBottom, this.height - 62);
         int detailsLeft = detailsLeft();
-        MinecraftReflectionCompat.bindTexture(MinecraftReflectionCompat.textureManager(this.mc), MinecraftReflectionCompat.optionsBackgroundTexture());
-        Tessellator tessellator = MinecraftReflectionCompat.tessellator();
-        BufferBuilder buffer = MinecraftReflectionCompat.tessellatorBuffer(tessellator);
-        MinecraftReflectionCompat.bufferBegin(buffer, 7, MinecraftReflectionCompat.positionTexColorFormat());
-        MinecraftReflectionCompat.bufferPosTexColorEnd(buffer, 0, topBandBottom, 0, 0, topBandBottom / 32.0F, 64, 64, 64, 255);
-        MinecraftReflectionCompat.bufferPosTexColorEnd(buffer, this.width, topBandBottom, 0, this.width / 32.0F, topBandBottom / 32.0F, 64, 64, 64, 255);
-        MinecraftReflectionCompat.bufferPosTexColorEnd(buffer, this.width, 0, 0, this.width / 32.0F, 0, 64, 64, 64, 255);
-        MinecraftReflectionCompat.bufferPosTexColorEnd(buffer, 0, 0, 0, 0, 0, 64, 64, 64, 255);
-        MinecraftReflectionCompat.tessellatorDraw(tessellator);
+        this.mc.getTextureManager().bindTexture(Gui.OPTIONS_BACKGROUND);
+        Tessellator tessellator = Tessellator.getInstance();
+        BufferBuilder buffer = tessellator.getBuffer();
+        buffer.begin(7, DefaultVertexFormats.POSITION_TEX_COLOR);
+        buffer.pos(0, topBandBottom, 0).tex(0, topBandBottom / 32.0F).color(64, 64, 64, 255).endVertex();
+        buffer.pos(this.width, topBandBottom, 0).tex(this.width / 32.0F, topBandBottom / 32.0F).color(64, 64, 64, 255).endVertex();
+        buffer.pos(this.width, 0, 0).tex(this.width / 32.0F, 0).color(64, 64, 64, 255).endVertex();
+        buffer.pos(0, 0, 0).tex(0, 0).color(64, 64, 64, 255).endVertex();
+        tessellator.draw();
         drawRect(0, topBandBottom, this.width, topBandBottom + 2, 0x66000000);
-        MinecraftReflectionCompat.bufferBegin(buffer, 7, MinecraftReflectionCompat.positionTexColorFormat());
-        MinecraftReflectionCompat.bufferPosTexColorEnd(buffer, 0, this.height, 0, 0, this.height / 32.0F, 64, 64, 64, 255);
-        MinecraftReflectionCompat.bufferPosTexColorEnd(buffer, this.width, this.height, 0, this.width / 32.0F, this.height / 32.0F, 64, 64, 64, 255);
-        MinecraftReflectionCompat.bufferPosTexColorEnd(buffer, this.width, bottomBandTop, 0, this.width / 32.0F, bottomBandTop / 32.0F, 64, 64, 64, 255);
-        MinecraftReflectionCompat.bufferPosTexColorEnd(buffer, 0, bottomBandTop, 0, 0, bottomBandTop / 32.0F, 64, 64, 64, 255);
-        MinecraftReflectionCompat.tessellatorDraw(tessellator);
+        buffer.begin(7, DefaultVertexFormats.POSITION_TEX_COLOR);
+        buffer.pos(0, this.height, 0).tex(0, this.height / 32.0F).color(64, 64, 64, 255).endVertex();
+        buffer.pos(this.width, this.height, 0).tex(this.width / 32.0F, this.height / 32.0F).color(64, 64, 64, 255).endVertex();
+        buffer.pos(this.width, bottomBandTop, 0).tex(this.width / 32.0F, bottomBandTop / 32.0F).color(64, 64, 64, 255).endVertex();
+        buffer.pos(0, bottomBandTop, 0).tex(0, bottomBandTop / 32.0F).color(64, 64, 64, 255).endVertex();
+        tessellator.draw();
         drawRect(0, bottomBandTop - 2, this.width, bottomBandTop, 0x66000000);
         // Keep the panel clear of the bottom bar's upward shadow just as it starts below the top shadow.
         int bottom = bottomBandTop - 4;
@@ -804,41 +799,12 @@ public class GuiShaders extends MappingSafeGuiScreen {
     }
 
     private void installDropCallback() {
-        if (dropCallback != null) {
-            return;
-        }
-
-        long window = Display.getWindow();
-        if (window == 0L) {
-            MainMod.LOGGER.debug("Skipping shaderpack drop callback because no GLFW window handle is available.");
-            return;
-        }
-
-        dropCallback = GLFWDropCallback.create((droppedWindow, count, names) -> {
-            List<Path> paths = new ArrayList<>();
-            for (int i = 0; i < count; i++) {
-                String name = GLFWDropCallback.getName(names, i);
-                if (name != null && !name.isBlank()) {
-                    paths.add(Paths.get(name));
-                }
-            }
-            MinecraftReflectionCompat.addScheduledTask(this.mc, () -> handleDroppedFiles(paths));
-        });
-        previousDropCallback = GLFW.glfwSetDropCallback(window, dropCallback);
+        // Forge 1.12 runs on LWJGL 2, which has no GLFW window or file-drop API.
+        // Shader packs can still be installed through the Open Folder button.
     }
 
     private void restoreDropCallback() {
-        if (dropCallback == null) {
-            return;
-        }
-
-        long window = Display.getWindow();
-        if (window != 0L) {
-            GLFW.glfwSetDropCallback(window, previousDropCallback);
-        }
-        dropCallback.free();
-        dropCallback = null;
-        previousDropCallback = null;
+        // See installDropCallback().
     }
 
     private void handleDroppedFiles(List<Path> paths) {

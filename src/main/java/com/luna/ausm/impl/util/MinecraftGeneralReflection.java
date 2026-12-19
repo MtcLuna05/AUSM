@@ -309,7 +309,11 @@ abstract class MinecraftGeneralReflection extends MinecraftGlStateReflection {
     }
 
     protected static void logHotPathHandleFailure(String route, Throwable failure) {
-        FAILED_HOT_PATH_HANDLES.add(route);
+        if (FAILED_HOT_PATH_HANDLES.add(route)) {
+            MainMod.LOGGER.warn(
+                    "[AUSMPerformanceRouteProbe] route={} exact-handle invocation failed; using compatibility fallback: {}",
+                    route, failure.toString());
+        }
     }
 
     protected static MethodHandle staticMethodHandle(Class<?> owner, String[] names, Class<?>[] parameterTypes) {

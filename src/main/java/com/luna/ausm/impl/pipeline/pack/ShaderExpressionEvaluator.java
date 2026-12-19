@@ -39,7 +39,8 @@ public final class ShaderExpressionEvaluator {
                 if (!consume("||")) {
                     return value;
                 }
-                value = value || parseAnd();
+                boolean right = parseAnd();
+                value = value || right;
             }
         }
 
@@ -50,7 +51,8 @@ public final class ShaderExpressionEvaluator {
                 if (!consume("&&")) {
                     return value;
                 }
-                value = value && parseUnary();
+                boolean right = parseUnary();
+                value = value && right;
             }
         }
 
@@ -157,7 +159,7 @@ public final class ShaderExpressionEvaluator {
             return switch (token.toLowerCase()) {
                 case "true", "on" -> true;
                 case "false", "off" -> false;
-                default -> numericValue != 0.0 || defines.containsKey(token);
+                default -> numericValue != 0.0;
             };
         }
 

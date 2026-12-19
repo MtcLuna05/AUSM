@@ -337,6 +337,7 @@
     #ifdef PHOTONICS_LIGHTING
         #undef SS_BLOCKLIGHT
     #endif
+
     //#define RANDOM_BLOCKLIGHT
     #if MCBL_MAIN_DEFINE > 0
         #undef RANDOM_BLOCKLIGHT

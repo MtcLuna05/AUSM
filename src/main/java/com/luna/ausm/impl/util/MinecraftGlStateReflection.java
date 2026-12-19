@@ -7,6 +7,7 @@ import com.luna.ausm.impl.pipeline.vertex.IBufferBuilderExtension;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
+import java.util.IdentityHashMap;
 import java.util.Collections;
 import java.util.List;
 import net.minecraft.block.Block;
@@ -153,7 +154,14 @@ abstract class MinecraftGlStateReflection extends MinecraftGuiRenderingReflectio
      * bounded fallback probe below.
      */
     public static void logPerformanceRouteProbe() {
-        // Startup capability probes are disabled outside focused investigations.
+        MainMod.LOGGER.info(
+                "[AUSMPerformanceRouteProbe] renderTypeHandle={} blockHandle={} tileEntityHandle={} clientTextureHandle={} forgeRenderPassHandle={}",
+                STATE_RENDER_TYPE_HANDLE != null,
+                BLOCK_FROM_STATE_HANDLE != null,
+                BLOCK_ACCESS_TILE_ENTITY_HANDLE != null,
+                CLIENT_ACTIVE_TEXTURE_HANDLE != null,
+                FORGE_RENDER_PASS_HANDLE != null
+        );
     }
 
     public static BlockRendererDispatcher blockRendererDispatcher(Minecraft minecraft) {
@@ -269,10 +277,21 @@ abstract class MinecraftGlStateReflection extends MinecraftGuiRenderingReflectio
     }
 
     public static boolean stateIsLiquidOrWater(IBlockState state) {
-        return MinecraftReflectionCompat.stateIsLiquid(state)
+        if (state == null) {
+            return false;
+        }
+        IdentityHashMap<IBlockState, Boolean> cache = THREAD_STATE_LIQUID_OR_WATER_CACHE.get();
+        Boolean cached = cache.get(state);
+        if (cached != null) {
+            return cached;
+        }
+        boolean liquidOrWater = MinecraftReflectionCompat.stateIsLiquid(state)
                 || MinecraftReflectionCompat.stateMaterialIsWater(state)
                 || MinecraftReflectionCompat.stateRenderType(state) == EnumBlockRenderType.LIQUID
                 || MinecraftReflectionCompat.stateHasFluidLikeRegistryName(state);
+        MinecraftReflectionCompat.cacheStateValue(cache);
+        cache.put(state, liquidOrWater);
+        return liquidOrWater;
     }
 
     public static boolean stateIsVanillaLiquid(IBlockState state) {
@@ -656,16 +675,6 @@ abstract class MinecraftGlStateReflection extends MinecraftGuiRenderingReflectio
         MinecraftReflectionCompat.bufferEndVertex(textured != null ? textured : positioned != null ? positioned : buffer);
     }
 
-    public static void bufferPosTexColorEnd(BufferBuilder buffer, double x, double y, double z, double u, double v,
-                                            int red, int green, int blue, int alpha) {
-        Object positioned = MinecraftReflectionCompat.bufferPos(buffer, x, y, z);
-        Object textured = MinecraftReflectionCompat.bufferTex(positioned != null ? positioned : buffer, u, v);
-        Object colored = MinecraftReflectionCompat.bufferColor(textured != null ? textured
-                : positioned != null ? positioned : buffer, red, green, blue, alpha);
-        MinecraftReflectionCompat.bufferEndVertex(colored != null ? colored
-                : textured != null ? textured : positioned != null ? positioned : buffer);
-    }
-
     public static void bufferPosColorEnd(BufferBuilder buffer, double x, double y, double z,
                                          int red, int green, int blue, int alpha) {
         Object positioned = MinecraftReflectionCompat.bufferPos(buffer, x, y, z);
@@ -687,10 +696,6 @@ abstract class MinecraftGlStateReflection extends MinecraftGuiRenderingReflectio
 
     public static VertexFormat blockFormat() {
         return MinecraftReflectionCompat.defaultVertexFormat("field_176600_a", "BLOCK");
-    }
-
-    public static VertexFormat positionTexColorFormat() {
-        return MinecraftReflectionCompat.defaultVertexFormat("field_181102_h", "POSITION_TEX_COLOR");
     }
 
     protected static VertexFormat defaultVertexFormat(String srgName, String mcpName) {

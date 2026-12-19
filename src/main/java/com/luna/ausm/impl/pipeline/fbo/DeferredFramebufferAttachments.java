@@ -271,18 +271,30 @@ abstract class DeferredFramebufferAttachments extends DeferredFramebufferBase {
         GL11.glDrawBuffer(targetFramebuffer == 0 ? GL11.GL_BACK : GL30.GL_COLOR_ATTACHMENT0);
         self().invalidateDrawBufferState(targetFramebuffer);
 
-        GL30.glBlitFramebuffer(
-                0,
-                0,
-                sourceWidth,
-                sourceHeight,
-                0,
-                0,
-                targetWidth,
-                targetHeight,
-                GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT,
-                GL11.GL_NEAREST
-        );
+        if (sourceWidth != targetWidth || sourceHeight != targetHeight) {
+            // Color may be upscaled from AUSM's optional reduced-resolution
+            // scene target. Filter it smoothly, but keep depth point-sampled
+            // so later vanilla/post effects do not interpolate geometry.
+            GL30.glBlitFramebuffer(0, 0, sourceWidth, sourceHeight,
+                    0, 0, targetWidth, targetHeight,
+                    GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
+            GL30.glBlitFramebuffer(0, 0, self().getWidth(), self().getHeight(),
+                    0, 0, targetWidth, targetHeight,
+                    GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
+        } else {
+            GL30.glBlitFramebuffer(
+                    0,
+                    0,
+                    sourceWidth,
+                    sourceHeight,
+                    0,
+                    0,
+                    targetWidth,
+                    targetHeight,
+                    GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT,
+                    GL11.GL_NEAREST
+            );
+        }
     }
 
     public void blitDepthTo(int targetFramebuffer, int targetWidth, int targetHeight) {
@@ -433,37 +445,54 @@ abstract class DeferredFramebufferAttachments extends DeferredFramebufferBase {
     }
 
     public void copyReadToWrite(Attachment... attachments) {
-        for (Attachment attachment : attachments) {
-            int width = self().getAttachmentWidth(attachment);
-            int height = self().getAttachmentHeight(attachment);
-
-            self().bindFramebuffer(readFboId);
-            self().detachDepthTexture();
-            self().attachReadTextures(attachment);
-
-            self().bindFramebuffer(fullscreenFboId);
-            self().detachDepthTexture();
-            self().attachWriteTextures(attachment);
-
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFboId);
-            GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, fullscreenFboId);
-            GL11.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
-            GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0);
-            self().invalidateDrawBufferState(fullscreenFboId);
-
-            GL30.glBlitFramebuffer(
-                    0,
-                    0,
-                    width,
-                    height,
-                    0,
-                    0,
-                    width,
-                    height,
-                    GL11.GL_COLOR_BUFFER_BIT,
-                    GL11.GL_NEAREST
-            );
+        if (attachments.length == 0) {
+            return;
         }
+        int width = self().getAttachmentWidth(attachments[0]);
+        int height = self().getAttachmentHeight(attachments[0]);
+        // A framebuffer with differently sized images is clipped to their intersection.
+        // Keep those copies separate, as well as layouts exceeding the hardware slot limit.
+        if (attachments.length > 1 && !canBatchCopies(attachments, width, height)) {
+            for (Attachment attachment : attachments) {
+                self().copyReadToWrite(attachment);
+            }
+            return;
+        }
+        self().bindFramebuffer(readFboId);
+        self().detachDepthTexture();
+        self().attachReadTextures(attachments);
+        self().bindFramebuffer(fullscreenFboId);
+        self().detachDepthTexture();
+        self().attachWriteTextures(attachments);
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFboId);
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, fullscreenFboId);
+        self().invalidateDrawBufferState(fullscreenFboId);
+        for (int i = 0; i < attachments.length; i++) {
+            GL11.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0 + i);
+            GL11.glDrawBuffer(GL30.GL_COLOR_ATTACHMENT0 + i);
+            GL30.glBlitFramebuffer(0, 0, width, height, 0, 0, width, height,
+                    GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+        }
+    }
+
+    private boolean canBatchCopies(Attachment[] attachments, int width, int height) {
+        if (attachments.length > DeferredFramebuffer.maxDrawBufferSlots()) {
+            return false;
+        }
+        int occupied = 0;
+        for (Attachment attachment : attachments) {
+            if (!self().hasColorAttachment(attachment)
+                    || self().getAttachmentWidth(attachment) != width
+                    || self().getAttachmentHeight(attachment) != height) {
+                return false;
+            }
+            int bit = 1 << attachment.ordinal();
+            if ((occupied & bit) != 0) {
+                return false;
+            }
+            occupied |= bit;
+        }
+        return true;
     }
 
     public void copyReadAttachmentToReadAttachment(Attachment source, Attachment target) {
@@ -641,20 +670,20 @@ abstract class DeferredFramebufferAttachments extends DeferredFramebufferBase {
     protected boolean attachTextures(boolean readTextures, Attachment... attachments) {
         boolean changed = false;
         int maxSlots = DeferredFramebuffer.maxDrawBufferSlots();
-        for (int i = 0; i < maxSlots; i++) {
-            changed |= self().attachFramebufferColorTexture(i, 0);
+        // World renderers can replace attachments on the exposed gbuffer FBO.
+        // Reestablish those bindings even when our last recorded texture matches.
+        if (currentFramebufferId == fboId) {
+            for (int i = 0; i < maxSlots; i++) {
+                changed |= self().attachFramebufferColorTexture(i, 0);
+            }
         }
-
-        for (int i = 0; i < attachments.length; i++) {
-            if (i >= maxSlots) {
-                break;
+        for (int i = 0; i < maxSlots; i++) {
+            int textureId = 0;
+            if (i < attachments.length) {
+                Attachment attachment = attachments[i];
+                textureId = readTextures ? self().getReadTexture(attachment) : self().getWriteTexture(attachment);
             }
-            Attachment attachment = attachments[i];
-            int textureId = readTextures ? self().getReadTexture(attachment) : self().getWriteTexture(attachment);
-            if (textureId == -1) {
-                continue;
-            }
-            changed |= self().attachFramebufferColorTexture(i, textureId);
+            changed |= self().attachFramebufferColorTexture(i, Math.max(0, textureId));
         }
         return changed;
     }

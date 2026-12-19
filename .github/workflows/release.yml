@@ -47,7 +47,7 @@ jobs:
 
       - uses: ncipollo/release-action@v1.21.0
         with:
-          artifacts: "build/libs/AUSM-*-Java25.jar"
+          artifacts: "build/libs/AUSM-*-Java8.jar"
           allowUpdates: false
           artifactErrorsFailBuild: true
           body: ${{ steps.changelog.outputs.body }}

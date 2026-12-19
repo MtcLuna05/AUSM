@@ -4,10 +4,16 @@
   "package": "com.luna.ausm.impl.mixin",
   "plugin": "com.luna.ausm.impl.MainMixinConfigPlugin",
   "refmap": "ausm.refmap.json",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "JAVA_8",
   "mixins": [],
   "client": [
-    "compat.ActuallyAdditionsAssetUtilMixin",
+    "compat.CurvyPipesClientHandlerMixin",
+    "compat.CurvyPipesVertexBufferMixin",
+    "compat.CurvyPipesCustomRenderMixin",
+    "compat.DistantHorizonsVanillaFadeMixin",
+    "compat.DistantHorizonsFarFadeMixin",
+    "compat.DistantHorizonsAntialiasingMixin",
+    "compat.LoliEntityFireMixin",
     "compat.CreativeCoreBufferBuilderUtilsMixin",
     "compat.LittleTilesChunkBlockLayerCacheMixin",
     "compat.LittleTilesChunkBlockLayerManagerMixin",
@@ -74,6 +80,8 @@
     "pipeline.RenderManagerAccessor",
     "pipeline.RenderManagerMixin",
     "pipeline.RenderGlobalAccessor",
+    "pipeline.ShaderTerrainRebuildMixin",
+    "pipeline.DistantHorizonsTerrainStateMixin",
     "pipeline.RenderSkyMixin",
     "pipeline.ViewFrustumAccessor",
     "pipeline.TileEntityBeaconRendererMixin",
@@ -99,6 +107,5 @@
     "pipeline.ChunkCacheDynamicLightMixin",
     "pipeline.WorldDynamicLightMixin"
   ],
-  "server": [
-  ]
+  "server": []
 }

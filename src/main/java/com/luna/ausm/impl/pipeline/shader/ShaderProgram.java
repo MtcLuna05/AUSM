@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.renderer.OpenGlHelper;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL41;
+import org.lwjgl.opengl.GLContext;
 
 /**
  * Represents a compiled and linked OpenGL Shader Program.
@@ -28,6 +30,12 @@ public class ShaderProgram {
     public ShaderProgram(String name) {
         this.name = name;
         this.programId = MinecraftReflectionCompat.glCreateProgram();
+    }
+
+    ShaderProgram(String name, int linkedProgram) {
+        this.name = name;
+        this.programId = linkedProgram;
+        scanActiveUniformNames();
     }
 
     public void attachShader(int shaderId) {
@@ -51,6 +59,9 @@ public class ShaderProgram {
     }
 
     public boolean link() {
+        if (ShaderProgramBinaryCache.isWriting() && GLContext.getCapabilities().OpenGL41 && org.lwjgl.opengl.GL11.glGetInteger(GL41.GL_NUM_PROGRAM_BINARY_FORMATS) > 0) {
+            GL41.glProgramParameteri(programId, GL41.GL_PROGRAM_BINARY_RETRIEVABLE_HINT, org.lwjgl.opengl.GL11.GL_TRUE);
+        }
         GL20.glBindAttribLocation(programId, ExtendedVertexFormats.MC_ENTITY_ATTRIBUTE, "mc_Entity");
         GL20.glBindAttribLocation(programId, ExtendedVertexFormats.MC_ENTITY_ATTRIBUTE, "iris_Entity");
         GL20.glBindAttribLocation(programId, ExtendedVertexFormats.MC_MID_TEX_COORD_ATTRIBUTE, "mc_midTexCoord");

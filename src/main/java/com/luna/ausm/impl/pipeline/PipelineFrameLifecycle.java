@@ -55,6 +55,10 @@ abstract class PipelineFrameLifecycle extends PipelineWorldRenderScopeBase {
         forensicTrace("frame-begin", "target-pending");
         externalWorldFramebufferTarget = BetterPortalsCompat.currentShaderRenderPassFramebuffer();
         boolean betterPortalsExternalTarget = isBetterPortalsExternalWorldTarget();
+        if (!betterPortalsExternalTarget) {
+            NativeDistantHorizonsCompositor.beginFrame();
+            ShadedDistantHorizonsRendering.beginFrame();
+        }
         int targetWidth = worldTargetWidth(mc);
         int targetHeight = worldTargetHeight(mc);
         self().observePresentationBeforeWorldRendering(mc);
@@ -106,7 +110,12 @@ abstract class PipelineFrameLifecycle extends PipelineWorldRenderScopeBase {
             updateSmoothedWetness(mc);
             updateEndFlashState(mc);
         }
-        pingPongManager.beginFrameWithInitialTarget(fallbackColorAttachment(), self().frameClearAttachments(resetTemporalHistory));
+        int clearTimer = PipelineGpuTiming.begin(PipelineGpuTiming.FRAMEBUFFER_CLEAR);
+        try {
+            pingPongManager.beginFrameWithInitialTarget(fallbackColorAttachment(), self().frameClearAttachments(resetTemporalHistory));
+        } finally {
+            PipelineGpuTiming.end(clearTimer);
+        }
         self().logTemporalHistoryResetIfNeeded(resetTemporalHistory);
         self().runSetupComputesIfNeeded();
         self().runFullscreenPasses(ProgramArrayId.BEGIN);

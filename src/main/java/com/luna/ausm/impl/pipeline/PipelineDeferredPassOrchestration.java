@@ -7,6 +7,7 @@ import com.luna.ausm.api.pipeline.shader.WorldRenderingPhase;
 import com.luna.ausm.impl.MainMod;
 import com.luna.ausm.impl.pipeline.compat.BetterPortalsCompat;
 import com.luna.ausm.impl.pipeline.fbo.DeferredFramebuffer;
+import com.luna.ausm.impl.pipeline.fbo.HandDepthSnapshot;
 import com.luna.ausm.impl.pipeline.pack.ShaderEnvironmentDefines;
 import com.luna.ausm.impl.pipeline.shader.PipelineProgram;
 import com.luna.ausm.impl.util.MinecraftReflectionCompat;
@@ -145,6 +146,7 @@ abstract class PipelineDeferredPassOrchestration extends PipelineContextBase {
         clearPendingPersistentHistoryIfNeeded();
         logDeferredBoundaryProbe("begin-translucents-entry", "beforeDepthCopy=true");
         copyPreTranslucentDepth();
+        ShadedDistantHorizonsRendering.merge(false);
         logDeferredBoundaryProbe("before-deferred", "preDepthCopied=" + preTranslucentDepthCopiedThisFrame);
         DeferredFramebuffer preDeferredBuffer = pingPongManager.getReadBuffer();
         self().logFlatFoliageHighlightProbe(preDeferredBuffer);
@@ -240,7 +242,7 @@ abstract class PipelineDeferredPassOrchestration extends PipelineContextBase {
             if (pingPongManager.isInitialized()) {
                 // The opaque snapshot must contain the solid hand for volumetric
                 // occlusion, but not translucent terrain. Keep depthtex2 hand-free.
-                com.luna.ausm.impl.pipeline.fbo.HandDepthSnapshot.merge(pingPongManager.getReadBuffer());
+                HandDepthSnapshot.merge(pingPongManager.getReadBuffer());
             }
         } finally {
             GL11.glDepthRange(0.0D, 1.0D);
@@ -271,8 +273,10 @@ abstract class PipelineDeferredPassOrchestration extends PipelineContextBase {
                 + " target=" + self().describeFramebufferTarget(target)
                 + " read=" + self().describeDeferredFramebuffer(readBuffer));
         self().logSkyPresentationRouteProbe("world-blit-start", target, readBuffer, programs.get(RenderPass.FINAL));
-        self().logBetterPortalsPipeline("blit-start", "target=" + self().describeFramebufferTargetDetailed(target)
-                + ", targetStatus=" + self().framebufferStatus(target));
+        if (betterPortalsPipelineLogs < PipelineProbeLimits.MAX_BETTER_PORTALS_PIPELINE_LOGS) {
+            self().logBetterPortalsPipeline("blit-start", "target=" + self().describeFramebufferTargetDetailed(target)
+                    + ", targetStatus=" + self().framebufferStatus(target));
+        }
         self().beginTranslucents();
         afterTranslucentsNanos = System.nanoTime();
         self().logBetterPortalsPipeline("after-translucents");
@@ -373,6 +377,7 @@ abstract class PipelineDeferredPassOrchestration extends PipelineContextBase {
         }
 
         logDeferredBoundaryProbe("before-composite", "external=false");
+        ShadedDistantHorizonsRendering.merge(true);
         self().runFullscreenPasses(ProgramArrayId.COMPOSITE);
         self().logBetterPortalsPipeline("after-composite");
         logColorBufferProbe("after-composite");

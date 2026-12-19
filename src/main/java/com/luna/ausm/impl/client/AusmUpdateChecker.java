@@ -22,7 +22,7 @@ import net.minecraft.util.text.event.ClickEvent;
 public final class AusmUpdateChecker {
     private static final String RELEASES_URL = "https://api.github.com/repos/MtcLuna05/AUSM/releases?per_page=100";
     private static final String CURSEFORGE_PAGE_URL = "https://www.curseforge.com/minecraft/mc-mods/ausm";
-    private static final String RUNTIME_SUFFIX = "-Java25";
+    private static final String RUNTIME_SUFFIX = "-Java8";
     private static final Pattern TAG_NAME = Pattern.compile("\\\"tag_name\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
     private static final Pattern RELEASE_VERSION = Pattern.compile("(?:AUSM-)?v?([0-9]+(?:\\.[0-9]+){0,2}(?:-[0-9A-Za-z.-]+)?)" + Pattern.quote(RUNTIME_SUFFIX));
     private static volatile boolean checkStarted;
@@ -54,7 +54,6 @@ public final class AusmUpdateChecker {
                 scheduleNotification(Reference.VERSION, latest);
             }
         } catch (Exception e) {
-            // CurseForge's release API requires a private API key, so GitHub is the public source of truth.
             MainMod.LOGGER.warn("[UpdateChecker] Failed to check for AUSM releases", e);
         }
     }
@@ -122,7 +121,19 @@ public final class AusmUpdateChecker {
         MinecraftReflectionCompat.invoke(chat, new String[]{"func_146227_a", "printChatMessage"}, new Class<?>[]{ITextComponent.class}, message);
     }
 
-    private record SemanticVersion(int major, int minor, int patch, String qualifier) implements Comparable<SemanticVersion> {
+    private static final class SemanticVersion implements Comparable<SemanticVersion> {
+        private final int major;
+        private final int minor;
+        private final int patch;
+        private final String qualifier;
+
+        private SemanticVersion(int major, int minor, int patch, String qualifier) {
+            this.major = major;
+            this.minor = minor;
+            this.patch = patch;
+            this.qualifier = qualifier;
+        }
+
         private static SemanticVersion parse(String value) {
             String[] split = value.split("-", 2);
             String[] numbers = split[0].split("\\.");

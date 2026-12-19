@@ -225,14 +225,20 @@ abstract class PipelineRuntimeLightingState extends PipelineRuntimeEnvironmentSt
         terrainCacheReusableDuringLastInitialization = false;
         boolean wasPipelineActive = isPipelineActive;
         boolean replacingActiveCacheKey = cacheKey != null && cacheKey.equals(activeCompiledPipelineCacheKey);
-        PipelineRuntimeState.CompiledPipelineState cachedPrograms = replacingActiveCacheKey ? null : self().removeCachedCompiledPipeline(cacheKey);
+        PipelineRuntimeState.CompiledPipelineState cachedPrograms;
+        if (replacingActiveCacheKey) {
+            // A world-load gate can temporarily deactivate the pipeline while
+            // retaining its programs. Preserve them even when the new world
+            // resolves to the same dimension and cache key.
+            self().cacheActiveCompiledPipeline();
+            cachedPrograms = self().removeCachedCompiledPipeline(cacheKey);
+        } else {
+            cachedPrograms = self().removeCachedCompiledPipeline(cacheKey);
+        }
         if (cacheKey == null) {
             self().cleanupRuntimeState(true, true);
         } else {
-            if (replacingActiveCacheKey) {
-                self().deleteCachedCompiledPipeline(cacheKey);
-                activeCompiledPipelineCacheKey = null;
-            } else {
+            if (!replacingActiveCacheKey) {
                 self().cacheActiveCompiledPipeline();
             }
             self().cleanupRuntimeState(true, false, !wasPipelineActive);
@@ -257,10 +263,16 @@ abstract class PipelineRuntimeLightingState extends PipelineRuntimeEnvironmentSt
             Minecraft mc = MinecraftReflectionCompat.minecraft();
             ShaderLoadingScreen.step("Loading shader properties");
             ShaderProperties properties = preloadedProperties != null ? preloadedProperties : ShaderProperties.load(pack, optionOverrides);
+            String startupKey = usingCachedPrograms || MainMod.getShaderPackManager() == null ? null
+                    : MainMod.getShaderPackManager().startupPipelineKey(pack.getName(), optionOverrides,
+                    com.luna.ausm.impl.pipeline.pack.ShaderDimensionContext.currentDimensionId(), properties);
             self().logHardwareCapabilities("properties:" + pack.getName(), properties.packDirectives());
             ShaderCompileNotifications.beginReload();
             ShaderLoadingScreen.step("Scanning shader programs");
-            programSet = usingCachedPrograms ? cachedPrograms.programSet : ShaderProgramSet.load(pack, properties);
+            ShaderProgramSet startupProgramSet = usingCachedPrograms ? null
+                    : com.luna.ausm.impl.pipeline.pack.ShaderStartupPrograms.takeProgramSet(startupKey);
+            programSet = usingCachedPrograms ? cachedPrograms.programSet
+                    : startupProgramSet != null ? startupProgramSet : ShaderProgramSet.load(pack, properties);
             packDirectives = properties.packDirectives().withComputeDirectives(programSet.computeDirectives());
             self().rebuildFullscreenProgramArrays();
             packDirectives = packDirectives.withCapabilities(
@@ -304,7 +316,7 @@ abstract class PipelineRuntimeLightingState extends PipelineRuntimeEnvironmentSt
             shadowHealthLogged = false;
             shadowHealthLogAttempts = 0;
             ShaderLoadingScreen.step("Preparing framebuffers");
-            pingPongManager.initialize(MinecraftReflectionCompat.displayWidth(mc), MinecraftReflectionCompat.displayHeight(mc), packDirectives.renderTargets());
+            pingPongManager.initialize(self().worldTargetWidth(mc), self().worldTargetHeight(mc), packDirectives.renderTargets());
             self().initializeBlankShadowFramebuffer(pack, properties);
             MainMod.LOGGER.debug(
                     "[Pipeline] Shadow config: framebuffer={} distance={} voxelDistance={} renderMul={} interval={} sunPathRotation={} hardwareFiltering={} tex0Nearest={} tex1Nearest={} polygonOffset={} factor={} units={}",
@@ -331,21 +343,22 @@ abstract class PipelineRuntimeLightingState extends PipelineRuntimeEnvironmentSt
             }
             ShaderLoadingScreen.step("Preparing shader resources");
             shaderImages = ShaderImageSet.load(packDirectives.images());
-            shaderImages.resize(MinecraftReflectionCompat.displayWidth(mc), MinecraftReflectionCompat.displayHeight(mc));
+            shaderImages.resize(self().worldTargetWidth(mc), self().worldTargetHeight(mc));
             self().clearColoredLightImages();
             shaderStorageBuffers = ShaderStorageBufferSet.load(pack, packDirectives.storageBuffers());
-            shaderStorageBuffers.resize(MinecraftReflectionCompat.displayWidth(mc), MinecraftReflectionCompat.displayHeight(mc));
+            shaderStorageBuffers.resize(self().worldTargetWidth(mc), self().worldTargetHeight(mc));
             if (shaderStorageBuffers.active()) {
                 markShaderStorageBuffersBound();
             }
             if (!usingCachedPrograms) {
                 ShaderLoadingScreen.step("Compiling compute shaders");
-                self().compileComputePrograms(pack, properties);
+                self().compileComputePrograms(pack, properties, startupKey);
                 setupComputePending = !computeProgramArrays.getOrDefault(ProgramArrayId.SETUP, List.of()).isEmpty();
             }
             self().logRequestedFeaturesAndCapabilities();
             ShaderLoadingScreen.step("Loading noise texture");
             self().initializeNoiseTexture(pack, properties);
+            DistantHorizonsShadowRendering.initialize(pack, properties);
             ShaderLoadingScreen.step("Loading custom textures");
             customTextures.load(pack, packDirectives.textureDirectives(), fullscreenArrayPrograms);
             lastPipelineFrameNanos = System.nanoTime() - 1_000_000_000L;
@@ -357,6 +370,7 @@ abstract class PipelineRuntimeLightingState extends PipelineRuntimeEnvironmentSt
                 restoredCachedPrograms = true;
                 MainMod.LOGGER.info("[Pipeline] Reused cached compiled shader programs for pack: {}", pack.getName());
             } else {
+                int startupProgramsReused = 0;
                 for (RenderPass pass : RenderPass.values()) {
                     PipelineProgram pipelineProgram = new PipelineProgram(pass, programSet.source(pass.programId()).directives());
                     self().applyFallbackDefaultDrawBuffers(pipelineProgram);
@@ -368,7 +382,14 @@ abstract class PipelineRuntimeLightingState extends PipelineRuntimeEnvironmentSt
 
                     if (enabled) {
                         ShaderLoadingScreen.step("Compiling " + pass.getProgramName());
-                        ShaderProgram program = ShaderCompiler.compilePass(pack, pass, properties, source, packDirectives);
+                        ShaderProgram program = MainMod.getShaderPackManager() == null ? null
+                                : MainMod.getShaderPackManager().takeStartupProgram(startupKey, pass);
+                        if (program == null) {
+                            program = ShaderCompiler.compilePass(pack, pass, properties, source, packDirectives);
+                        } else {
+                            startupProgramsReused++;
+                            MainMod.LOGGER.debug("[ShaderPrecompile] Reused {} for {}", pass, cacheKey);
+                        }
                         if (program != null) {
                             pipelineProgram.setShaderProgram(program);
                             loadingMap.put(pipelineProgram.shaderKey(), program);
@@ -379,7 +400,10 @@ abstract class PipelineRuntimeLightingState extends PipelineRuntimeEnvironmentSt
                     }
                     programs.put(pass, pipelineProgram);
                 }
-                self().compileFullscreenArrayPrograms(pack, properties);
+                if (startupProgramsReused > 0) {
+                    MainMod.LOGGER.info("[ShaderPrecompile] Reused {} startup programs for {}", startupProgramsReused, cacheKey);
+                }
+                self().compileFullscreenArrayPrograms(pack, properties, startupKey);
                 ShaderLoadingScreen.step("Building shader pipeline");
                 shaderMap = new ShaderMap(loadingMap);
             }
@@ -484,6 +508,7 @@ abstract class PipelineRuntimeLightingState extends PipelineRuntimeEnvironmentSt
             self().restoreCompiledPipeline(cachedPrograms);
             activePackName = pack.getName();
             activeCompiledPipelineCacheKey = cacheKey;
+            DistantHorizonsShadowRendering.initialize(pack, properties);
             setupComputePending = self().hasSetupPrograms();
             self().resetTransientWorldRenderState();
             isPipelineActive = true;

@@ -64,6 +64,7 @@ public final class AusmGuiRenderController {
             if (context.isActive()) {
                 context.restoreCurrentWorldForExternalHudComposite();
             }
+            GnetumCompatibility.prepareHudTexture();
             return;
         }
         PipelineContext context = PipelineContext.getInstance();

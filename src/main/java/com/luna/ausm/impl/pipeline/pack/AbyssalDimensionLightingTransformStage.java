@@ -1,9 +1,11 @@
 package com.luna.ausm.impl.pipeline.pack;
 
+import com.luna.ausm.api.pipeline.shader.ProgramGroup;
+
 /**
  * Carries AbyssalCraft's dimension atmosphere into Complementary Unbound.
- * The direct-light tint requires ACT's colored-lighting path and can be
- * disabled independently in AUSM's shader settings.
+ * Direct and ambient tints work with the base pack and ACT lighting paths and
+ * can be disabled independently in AUSM's shader settings.
  */
 public final class AbyssalDimensionLightingTransformStage implements ShaderTransformStage {
     private static final String MARKER = "AUSM_ABYSSAL_DIMENSION_LIGHTING";
@@ -11,10 +13,10 @@ public final class AbyssalDimensionLightingTransformStage implements ShaderTrans
     private static final String ABYSSAL_LENS_FLARE_MARKER = "AUSM_ABYSSAL_DISABLE_LENS_FLARE";
     private static final String LIGHTING = """
             // AUSM_ABYSSAL_DIMENSION_LIGHTING
-            #if COLORED_LIGHTING_INTERNAL > 0 && AUSM_ABYSSAL_SUNLIGHT == 1 && defined AUSM_ABYSSAL_WASTELAND
+            #if AUSM_ABYSSAL_SUNLIGHT == 1 && defined AUSM_ABYSSAL_WASTELAND
                 #define AUSM_ABYSSAL_LIGHT_TINT vec3(0.46, 0.70, 1.04)
                 #define AUSM_ABYSSAL_AMBIENT_TINT vec3(0.55, 0.78, 1.00)
-            #elif COLORED_LIGHTING_INTERNAL > 0 && AUSM_ABYSSAL_SUNLIGHT == 1 && defined AUSM_DREADLANDS
+            #elif AUSM_ABYSSAL_SUNLIGHT == 1 && defined AUSM_DREADLANDS
                 #define AUSM_ABYSSAL_LIGHT_TINT vec3(1.18, 0.34, 0.24)
                 #define AUSM_ABYSSAL_AMBIENT_TINT vec3(0.92, 0.31, 0.25)
             #else
@@ -36,10 +38,28 @@ public final class AbyssalDimensionLightingTransformStage implements ShaderTrans
         }
         String withTints = source.replaceAll("(vec3\\s+lightColor\\s*=)", "$1 AUSM_ABYSSAL_LIGHT_TINT *");
         withTints = withTints.replaceAll("(vec3\\s+ambientColor\\s*=)", "$1 AUSM_ABYSSAL_AMBIENT_TINT *");
+        if (parameters.pass() != null
+                && parameters.pass().programId().group() == ProgramGroup.GBUFFERS
+                && parameters.pass().getProgramName().startsWith("gbuffers_terrain")
+                && !withTints.contains("AUSM_ABYSSAL_SKY_LIGHTMAP")
+                && withTints.contains("vec2 lmCoordM = lmCoord;")) {
+            withTints = withTints.replace(
+                    "vec2 lmCoordM = lmCoord;",
+                    "vec2 lmCoordM = lmCoord;\n"
+                            + "    #if defined AUSM_ABYSSAL_WASTELAND\n"
+                            + "        // AUSM_ABYSSAL_SKY_LIGHTMAP\n"
+                            + "        lmCoordM.y = max(lmCoordM.y, 1.0);\n"
+                            + "    #endif");
+        }
         withTints = disableDreadlandsLightShafts(withTints);
-        int versionAt = withTints.indexOf("#version");
-        int insertAt = versionAt < 0 ? 0 : withTints.indexOf('\n', versionAt) + 1;
-        return withTints.substring(0, insertAt) + LIGHTING + '\n' + withTints.substring(insertAt);
+        // Dimension and user-option defines are emitted after #version. Evaluate
+        // them at the lighting include, after common.glsl has defined settings.
+        String includeGuard = "#ifndef INCLUDE_LIGHT_AND_AMBIENT_COLORS";
+        if (!withTints.contains(includeGuard)) return source;
+        // The same include can occur in multiple conditional branches. Its
+        // first textual occurrence need not be active for Nether or End.
+        return withTints.replace(includeGuard,
+                "#ifndef AUSM_ABYSSAL_LIGHT_TINT\n" + LIGHTING + "#endif\n" + includeGuard);
     }
 
     private static String disableDreadlandsLightShafts(String source) {

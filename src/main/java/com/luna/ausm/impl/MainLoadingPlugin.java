@@ -3,7 +3,9 @@ package com.luna.ausm.impl;
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.jar.JarFile;
@@ -12,8 +14,9 @@ import net.minecraftforge.fml.relauncher.FMLLaunchHandler;
 import net.minecraftforge.fml.relauncher.IFMLLoadingPlugin;
 import net.minecraftforge.fml.relauncher.Side;
 import org.jetbrains.annotations.Nullable;
+import zone.rong.mixinbooter.IEarlyMixinLoader;
 
-public class MainLoadingPlugin implements IFMLLoadingPlugin {
+public class MainLoadingPlugin implements IFMLLoadingPlugin, IEarlyMixinLoader {
     private static final String[] EARLY_OPTIONAL_COMPAT_TARGETS = {
             "mrtjp/projectred/core/RenderHalo$.class",
             "mrtjp/projectred/illumination/LampRenderer$.class",
@@ -40,6 +43,11 @@ public class MainLoadingPlugin implements IFMLLoadingPlugin {
     private static final Set<String> EXPOSED_COMPAT_JARS = new HashSet<>();
 
     @Override
+    public List<String> getMixinConfigs() {
+        return Arrays.asList("ausm.default.mixin.json", "ausm.mod.mixin.json");
+    }
+
+    @Override
     public @Nullable String[] getASMTransformerClass() {
         if (FMLLaunchHandler.side() != Side.CLIENT) {
             return new String[0];
@@ -54,6 +62,7 @@ public class MainLoadingPlugin implements IFMLLoadingPlugin {
                 "com.luna.ausm.impl.core.ParticleCullingThreadTransformer",
                 "com.luna.ausm.impl.core.StorageDrawersRendererTransformer",
                 "com.luna.ausm.impl.core.DraconicRenderedEmissionTransformer",
+                "com.luna.ausm.impl.core.ActuallyAdditionsLaserTransformer",
                 "com.luna.ausm.impl.core.ZenUtilsCleanMixTransformer"
         };
     }

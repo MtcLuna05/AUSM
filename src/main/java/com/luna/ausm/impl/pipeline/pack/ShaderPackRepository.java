@@ -50,7 +50,46 @@ final class ShaderPackRepository {
         try {
             if (Files.isDirectory(packPath)) {
                 MainMod.LOGGER.info("Loading folder shaderpack: {}", packName);
-                return new FolderShaderPack(packPath);
+                return new CachedShaderPack() {
+                    private final Path rootDir = packPath.toAbsolutePath().normalize();
+
+                    @Override
+                    public String getName() {
+                        return packName;
+                    }
+
+                    @Override
+                    protected Path resolveResourcePath(String path, boolean logFailures) {
+                        Path resolved = rootDir.resolve(path).normalize();
+                        if (!resolved.startsWith(rootDir)) {
+                            if (logFailures) {
+                                MainMod.LOGGER.warn("[FolderShaderPack] Blocked path traversal attempt to read: {}", path);
+                            }
+                            return null;
+                        }
+                        return resolved;
+                    }
+
+                    @Override
+                    protected String logPrefix() {
+                        return "FolderShaderPack";
+                    }
+
+                    @Override
+                    protected void logMissingResource(String path, Path resolved) {
+                        MainMod.LOGGER.debug("[FolderShaderPack] File not found when reading: {}", resolved);
+                    }
+
+                    @Override
+                    protected void logReadResource(String path, Path resolved) {
+                        MainMod.LOGGER.debug("[FolderShaderPack] Reading file: {}", resolved);
+                    }
+
+                    @Override
+                    public void close() {
+                        MainMod.LOGGER.debug("Closed FolderShaderPack: {}", packName);
+                    }
+                };
             }
             if (packName.endsWith(".zip")) {
                 MainMod.LOGGER.info("Loading zip shaderpack: {}", packName);
@@ -134,6 +173,29 @@ final class ShaderPackRepository {
             MainMod.LOGGER.warn("Failed to fingerprint shaderpack '{}'; falling back to directory timestamp.",
                     packName, exception);
             return Long.toString(pathFingerprint(path));
+        }
+    }
+
+    String contentFingerprint(String packName) {
+        Path root = resolve(packName);
+        if (root == null || !Files.exists(root)) return "missing";
+        try {
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            if (Files.isRegularFile(root)) {
+                try (var input = Files.newInputStream(root)) { input.transferTo(new java.security.DigestOutputStream(java.io.OutputStream.nullOutputStream(), digest)); }
+            } else {
+                try (Stream<Path> stream = Files.walk(root)) {
+                    for (Path file : stream.filter(Files::isRegularFile).sorted().toList()) {
+                        digest.update(root.relativize(file).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        digest.update((byte) 0);
+                        try (var input = Files.newInputStream(file)) { input.transferTo(new java.security.DigestOutputStream(java.io.OutputStream.nullOutputStream(), digest)); }
+                    }
+                }
+            }
+            return java.util.HexFormat.of().formatHex(digest.digest());
+        } catch (IOException | java.security.NoSuchAlgorithmException failure) {
+            MainMod.LOGGER.warn("[ShaderPrecompile] Cannot fingerprint shader pack {}", packName, failure);
+            return null;
         }
     }
 

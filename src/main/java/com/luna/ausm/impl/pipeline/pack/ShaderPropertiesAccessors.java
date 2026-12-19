@@ -339,12 +339,39 @@ abstract class ShaderPropertiesAccessors extends ShaderPropertiesBase {
             }
 
             String programName = key.substring("program.".length(), key.length() - ".enabled".length());
+            int folderSlash = programName.indexOf('/');
+            if (folderSlash > 0 && programName.substring(0, folderSlash).startsWith("world")) {
+                String folder = programName.substring(0, folderSlash);
+                String source = programName.substring(folderSlash + 1);
+                List<Integer> dimensions = layout.dimensionsForFolder(folder);
+                if (!dimensions.isEmpty()) {
+                    RenderPass scopedPass = ShaderProperties.resolveProgramName(source);
+                    ShaderProperties.ProgramArrayKey scopedArray = ShaderProperties.ProgramArrayKey.parse(source);
+                    for (int dimension : dimensions) {
+                        if (scopedPass != null) {
+                            programEnabledExpressions.put(new ShaderProperties.ProgramKey(dimension, scopedPass.programId()), properties.getProperty(key));
+                        }
+                        if (scopedArray != null) {
+                            programArrayEnabledExpressions.put(new ShaderProperties.ProgramArrayKey(dimension, scopedArray.arrayId(), scopedArray.index()), properties.getProperty(key));
+                        }
+                    }
+                    if (scopedPass != null || scopedArray != null) continue;
+                }
+                if (!folder.matches("world-?\\d+")) {
+                    if (ShaderProperties.resolveProgramName(source) == null
+                            && ShaderProperties.ProgramArrayKey.parse(source) == null) {
+                        MainMod.LOGGER.warn("[ShaderProperties] Ignoring enabled expression for unknown program: {}", programName);
+                    }
+                    continue;
+                }
+            }
             RenderPass pass = ShaderProperties.resolveProgramName(programName);
+            ShaderProperties.ProgramArrayKey arrayKey = ShaderProperties.ProgramArrayKey.parse(programName);
+            if (arrayKey != null) {
+                programArrayEnabledExpressions.put(arrayKey, properties.getProperty(key));
+            }
             if (pass == null) {
-                ShaderProperties.ProgramArrayKey arrayKey = ShaderProperties.ProgramArrayKey.parse(programName);
-                if (arrayKey != null) {
-                    programArrayEnabledExpressions.put(arrayKey, properties.getProperty(key));
-                } else {
+                if (arrayKey == null) {
                     MainMod.LOGGER.warn("[ShaderProperties] Ignoring enabled expression for unknown program: {}", programName);
                 }
                 continue;
@@ -488,7 +515,7 @@ abstract class ShaderPropertiesAccessors extends ShaderPropertiesBase {
         if (expression == null) {
             expression = programEnabledExpressions.get(new ShaderProperties.ProgramKey(null, pass.programId()));
         }
-        return ShaderExpression.evaluate(expression, options::booleanValue);
+        return expression == null || expression.isBlank() || ShaderExpressionEvaluator.evaluate(expression, options);
     }
 
     public boolean isProgramArrayEnabled(ProgramArrayId arrayId, String sourceName) {
@@ -504,7 +531,7 @@ abstract class ShaderPropertiesAccessors extends ShaderPropertiesBase {
         if (expression == null) {
             expression = programArrayEnabledExpressions.get(new ShaderProperties.ProgramArrayKey(null, arrayId, index));
         }
-        return ShaderExpression.evaluate(expression, options::booleanValue);
+        return expression == null || expression.isBlank() || ShaderExpressionEvaluator.evaluate(expression, options);
     }
 
     public ShaderProgramDirectives directivesFor(RenderPass pass) {

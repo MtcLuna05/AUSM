@@ -12,11 +12,13 @@ public final class ClientSettingsConfig {
     private static final String PORTAL_SHADERS_KEY = "portalShaders";
     private static final String AUTOMATIC_SHADER_DISABLING_KEY = "automaticShaderDisabling";
     private static final String UPDATE_CHECKER_KEY = "updateChecker";
+    private static final String SHADER_PRECOMPILE_KEY = "shaderPrecompile";
     private static final String SHADERLESS_BLOOM_INTENSITY_KEY = "shaderlessBloomIntensity";
     private static final String SHADERED_LOD_1_RADIUS_BLOCKS_KEY = "shaderedLod1RadiusBlocks";
     private static final String SHADERED_LOD_2_RADIUS_BLOCKS_KEY = "shaderedLod2RadiusBlocks";
     private static final String SHADERED_LOD_3_RADIUS_BLOCKS_KEY = "shaderedLod3RadiusBlocks";
     private static final String SHADERED_LOD_4_RADIUS_BLOCKS_KEY = "shaderedLod4RadiusBlocks";
+    private static final String SHADERED_LOD_FEATURES_KEY = "shaderedLodFeatures";
     private static final float DEFAULT_SHADERLESS_BLOOM_INTENSITY = 0.85F;
     private static final int LOD_RADIUS_STEP_BLOCKS = 16;
     private static final int MIN_LOD_RADIUS_BLOCKS = 16;
@@ -30,11 +32,13 @@ public final class ClientSettingsConfig {
     private volatile boolean portalShaders = true;
     private volatile boolean automaticShaderDisabling = true;
     private volatile boolean updateChecker = true;
+    private volatile String shaderPrecompile = "visit";
     private volatile float shaderlessBloomIntensity = DEFAULT_SHADERLESS_BLOOM_INTENSITY;
     private volatile int shaderedLod1RadiusBlocks = DEFAULT_LOD_1_RADIUS_BLOCKS;
     private volatile int shaderedLod2RadiusBlocks = DEFAULT_LOD_2_RADIUS_BLOCKS;
     private volatile int shaderedLod3RadiusBlocks = DEFAULT_LOD_3_RADIUS_BLOCKS;
     private volatile int shaderedLod4RadiusBlocks = DEFAULT_LOD_4_RADIUS_BLOCKS;
+    private volatile boolean shaderedLodFeatures = true;
 
     public ClientSettingsConfig(Path minecraftRunDir) {
         this.configFile = minecraftRunDir.resolve("config").resolve("ausm").resolve("client-settings.properties");
@@ -53,19 +57,24 @@ public final class ClientSettingsConfig {
         }
 
         boolean shouldWriteMissingDefaults = !properties.containsKey(PORTAL_SHADERS_KEY)
+                || !properties.containsKey(SHADER_PRECOMPILE_KEY)
                 || !properties.containsKey(AUTOMATIC_SHADER_DISABLING_KEY)
                 || !properties.containsKey(UPDATE_CHECKER_KEY)
                 || !properties.containsKey(SHADERLESS_BLOOM_INTENSITY_KEY)
                 || !properties.containsKey(SHADERED_LOD_1_RADIUS_BLOCKS_KEY)
                 || !properties.containsKey(SHADERED_LOD_2_RADIUS_BLOCKS_KEY)
                 || !properties.containsKey(SHADERED_LOD_3_RADIUS_BLOCKS_KEY)
-                || !properties.containsKey(SHADERED_LOD_4_RADIUS_BLOCKS_KEY);
+                || !properties.containsKey(SHADERED_LOD_4_RADIUS_BLOCKS_KEY)
+                || !properties.containsKey(SHADERED_LOD_FEATURES_KEY);
 
         portalShaders = Boolean.parseBoolean(properties.getProperty(PORTAL_SHADERS_KEY, "true").trim());
         automaticShaderDisabling = Boolean.parseBoolean(
                 properties.getProperty(AUTOMATIC_SHADER_DISABLING_KEY, "true").trim()
         );
         updateChecker = Boolean.parseBoolean(properties.getProperty(UPDATE_CHECKER_KEY, "true").trim());
+        String precompile = properties.getProperty(SHADER_PRECOMPILE_KEY, "visit").trim().toLowerCase(java.util.Locale.ROOT);
+        shaderPrecompile = precompile.equals("all") ? "all" : "visit";
+        shouldWriteMissingDefaults |= !precompile.equals(shaderPrecompile);
         shaderlessBloomIntensity = parseFloat(
                 properties,
                 SHADERLESS_BLOOM_INTENSITY_KEY,
@@ -77,13 +86,16 @@ public final class ClientSettingsConfig {
         shaderedLod2RadiusBlocks = parseLodRadius(properties, SHADERED_LOD_2_RADIUS_BLOCKS_KEY, DEFAULT_LOD_2_RADIUS_BLOCKS);
         shaderedLod3RadiusBlocks = parseLodRadius(properties, SHADERED_LOD_3_RADIUS_BLOCKS_KEY, DEFAULT_LOD_3_RADIUS_BLOCKS);
         shaderedLod4RadiusBlocks = parseLodRadius(properties, SHADERED_LOD_4_RADIUS_BLOCKS_KEY, DEFAULT_LOD_4_RADIUS_BLOCKS);
+        shaderedLodFeatures = Boolean.parseBoolean(properties.getProperty(
+                SHADERED_LOD_FEATURES_KEY, Boolean.toString(!DistantHorizonsCompat.detected())).trim());
         normalizeLodRadii();
         MainMod.LOGGER.info(
-                "[ClientSettings] Loaded config: portalShaders={} automaticShaderDisabling={} updateChecker={} shaderlessBloomIntensity={} shaderedLodRadii=[{}, {}, {}, {}]",
+                "[ClientSettings] Loaded config: portalShaders={} automaticShaderDisabling={} updateChecker={} shaderlessBloomIntensity={} shaderedLodFeatures={} shaderedLodRadii=[{}, {}, {}, {}]",
                 portalShaders,
                 automaticShaderDisabling,
                 updateChecker,
                 shaderlessBloomIntensity,
+                shaderedLodFeatures,
                 shaderedLod1RadiusBlocks,
                 shaderedLod2RadiusBlocks,
                 shaderedLod3RadiusBlocks,
@@ -96,6 +108,13 @@ public final class ClientSettingsConfig {
 
     public boolean portalShadersEnabled() {
         return portalShaders;
+    }
+
+    public String shaderPrecompileMode() { return shaderPrecompile; }
+
+    public void setShaderPrecompileMode(String mode) {
+        shaderPrecompile = "all".equals(mode) ? "all" : "visit";
+        save();
     }
 
     public void setPortalShadersEnabled(boolean enabled) {
@@ -163,6 +182,18 @@ public final class ClientSettingsConfig {
         return shaderedLod4RadiusBlocks;
     }
 
+    public boolean shaderedLodFeaturesEnabled() {
+        return shaderedLodFeatures;
+    }
+
+    public void setShaderedLodFeaturesEnabled(boolean enabled) {
+        if (shaderedLodFeatures == enabled) {
+            return;
+        }
+        shaderedLodFeatures = enabled;
+        save();
+    }
+
     public void setShaderedLod1RadiusBlocks(int radiusBlocks) {
         setShaderedLodRadiusBlocks(0, radiusBlocks);
     }
@@ -184,11 +215,13 @@ public final class ClientSettingsConfig {
         properties.setProperty(PORTAL_SHADERS_KEY, Boolean.toString(portalShaders));
         properties.setProperty(AUTOMATIC_SHADER_DISABLING_KEY, Boolean.toString(automaticShaderDisabling));
         properties.setProperty(UPDATE_CHECKER_KEY, Boolean.toString(updateChecker));
+        properties.setProperty(SHADER_PRECOMPILE_KEY, shaderPrecompile);
         properties.setProperty(SHADERLESS_BLOOM_INTENSITY_KEY, Float.toString(shaderlessBloomIntensity));
         properties.setProperty(SHADERED_LOD_1_RADIUS_BLOCKS_KEY, Integer.toString(shaderedLod1RadiusBlocks));
         properties.setProperty(SHADERED_LOD_2_RADIUS_BLOCKS_KEY, Integer.toString(shaderedLod2RadiusBlocks));
         properties.setProperty(SHADERED_LOD_3_RADIUS_BLOCKS_KEY, Integer.toString(shaderedLod3RadiusBlocks));
         properties.setProperty(SHADERED_LOD_4_RADIUS_BLOCKS_KEY, Integer.toString(shaderedLod4RadiusBlocks));
+        properties.setProperty(SHADERED_LOD_FEATURES_KEY, Boolean.toString(shaderedLodFeatures));
 
         try {
             Files.createDirectories(configFile.getParent());
@@ -211,6 +244,8 @@ public final class ClientSettingsConfig {
                     automaticShaderDisabling=true
                     # Check GitHub releases after loading a world and notify only when a newer AUSM version exists.
                     updateChecker=true
+                    # Compile the selected pack for known dimensions at startup (all), or on first visit (visit).
+                    shaderPrecompile=visit
                     # Shaderless emissive bloom multiplier.
                     shaderlessBloomIntensity=0.85
                     # Shadered quality LOD boundaries in blocks. Foliage waving stops at LOD 2.
@@ -218,7 +253,9 @@ public final class ClientSettingsConfig {
                     shaderedLod2RadiusBlocks=144
                     shaderedLod3RadiusBlocks=192
                     shaderedLod4RadiusBlocks=240
-                    """;
+                    # Disable shadered LOD features by default when Distant Horizons is loaded.
+                    shaderedLodFeatures=%s
+                    """.formatted(!DistantHorizonsCompat.detected());
             Files.writeString(configFile, text);
         } catch (IOException | RuntimeException e) {
             MainMod.LOGGER.warn("[ClientSettings] Failed to create default config {}", configFile.toAbsolutePath(), e);

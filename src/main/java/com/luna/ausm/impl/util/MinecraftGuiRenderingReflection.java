@@ -54,13 +54,6 @@ import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 
 abstract class MinecraftGuiRenderingReflection extends MinecraftWorldEntityReflection {
-    private static final ResourceLocation AUSM_OPTIONS_BACKGROUND =
-            new ResourceLocation("textures/gui/options_background.png");
-
-    public static ResourceLocation optionsBackgroundTexture() {
-        return AUSM_OPTIONS_BACKGROUND;
-    }
-
     public static int fontStringWidth(FontRenderer fontRenderer, String text) {
         return MinecraftReflectionCompat.callInt(fontRenderer, new String[]{"func_78256_a", "getStringWidth"},
                 new Class<?>[]{String.class}, 0, text);
@@ -96,11 +89,6 @@ abstract class MinecraftGuiRenderingReflection extends MinecraftWorldEntityRefle
         MinecraftReflectionCompat.invoke(Gui.class, new String[]{"func_73734_a", "drawRect"},
                 new Class<?>[]{int.class, int.class, int.class, int.class, int.class},
                 left, top, right, bottom, color);
-    }
-
-    public static void guiScreenDrawHoveringText(GuiScreen screen, List<String> lines, int x, int y) {
-        MinecraftReflectionCompat.invoke(screen, new String[]{"func_146283_a"},
-                new Class<?>[]{List.class, int.class, int.class}, lines, x, y);
     }
 
     public static int guiButtonId(GuiButton button) {
@@ -164,11 +152,6 @@ abstract class MinecraftGuiRenderingReflection extends MinecraftWorldEntityRefle
         return mouseX >= x && mouseY >= y
                 && mouseX < x + MinecraftReflectionCompat.guiButtonWidth(button)
                 && mouseY < y + MinecraftReflectionCompat.guiButtonHeight(button);
-    }
-
-    public static void guiButtonDrawButton(GuiButton button, Minecraft minecraft, int mouseX, int mouseY, float partialTicks) {
-        MinecraftReflectionCompat.invoke(button, new String[]{"func_146112_a", "drawButton"},
-                new Class<?>[]{Minecraft.class, int.class, int.class, float.class}, minecraft, mouseX, mouseY, partialTicks);
     }
 
     public static int guiTextFieldX(GuiTextField field) {
@@ -609,7 +592,7 @@ abstract class MinecraftGuiRenderingReflection extends MinecraftWorldEntityRefle
     }
 
     public static void glUseProgram(int program) {
-        GL20.glUseProgram(program);
+        MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153161_d", "glUseProgram"}, new Class<?>[]{int.class}, program);
     }
 
     public static int glFramebuffer() {
@@ -630,51 +613,65 @@ abstract class MinecraftGuiRenderingReflection extends MinecraftWorldEntityRefle
     }
 
     public static int glCreateProgram() {
-        return GL20.glCreateProgram();
+        Object value = MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153183_d", "glCreateProgram"}, NO_PARAMETERS);
+        return value instanceof Number ? ((Number) value).intValue() : GL20.glCreateProgram();
     }
 
     public static void glDeleteProgram(int program) {
-        GL20.glDeleteProgram(program);
+        MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153187_e", "glDeleteProgram"}, new Class<?>[]{int.class}, program);
     }
 
     public static void glAttachShader(int program, int shader) {
-        GL20.glAttachShader(program, shader);
+        MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153178_b", "glAttachShader"},
+                new Class<?>[]{int.class, int.class}, program, shader);
     }
 
     public static void glLinkProgram(int program) {
-        GL20.glLinkProgram(program);
+        MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153179_f", "glLinkProgram"}, new Class<?>[]{int.class}, program);
     }
 
     public static int glGetProgrami(int program, int pname) {
-        return GL20.glGetProgrami(program, pname);
+        Object value = MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153175_a", "glGetProgrami"},
+                new Class<?>[]{int.class, int.class}, program, pname);
+        return value instanceof Number ? ((Number) value).intValue() : GL20.glGetProgrami(program, pname);
     }
 
     public static String glGetProgramInfoLog(int program, int maxLength) {
-        return GL20.glGetProgramInfoLog(program, maxLength);
+        Object value = MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153166_e", "glGetProgramInfoLog"},
+                new Class<?>[]{int.class, int.class}, program, maxLength);
+        return value instanceof String ? (String) value : GL20.glGetProgramInfoLog(program, maxLength);
     }
 
     public static int glGetUniformLocation(int program, CharSequence name) {
-        return GL20.glGetUniformLocation(program, name);
+        Object value = MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153194_a", "glGetUniformLocation"},
+                new Class<?>[]{int.class, CharSequence.class}, program, name);
+        return value instanceof Number ? ((Number) value).intValue() : GL20.glGetUniformLocation(program, name);
     }
 
     public static int glCreateShader(int shaderType) {
-        return GL20.glCreateShader(shaderType);
+        Object value = MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153195_b", "glCreateShader"},
+                new Class<?>[]{int.class}, shaderType);
+        return value instanceof Number ? ((Number) value).intValue() : GL20.glCreateShader(shaderType);
     }
 
     public static void glCompileShader(int shader) {
-        GL20.glCompileShader(shader);
+        MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153170_c", "glCompileShader"}, new Class<?>[]{int.class}, shader);
     }
 
     public static int glGetShaderi(int shader, int pname) {
-        return GL20.glGetShaderi(shader, pname);
+        Object value = MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153157_c", "glGetShaderi"},
+                new Class<?>[]{int.class, int.class}, shader, pname);
+        return value instanceof Number ? ((Number) value).intValue() : GL20.glGetShaderi(shader, pname);
     }
 
     public static String glGetShaderInfoLog(int shader, int maxLength) {
-        return GL20.glGetShaderInfoLog(shader, maxLength);
+        Object value = MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153158_d", "glGetShaderInfoLog"},
+                new Class<?>[]{int.class, int.class}, shader, maxLength);
+        return value instanceof String ? (String) value : GL20.glGetShaderInfoLog(shader, maxLength);
     }
 
     public static void glDeleteShader(int shader) {
-        GL20.glDeleteShader(shader);
+        MinecraftReflectionCompat.invoke(OpenGlHelper.class, new String[]{"func_153180_a", "glDeleteShader"}, new Class<?>[]{int.class}, shader);
     }
 
     public static int glGenFramebuffers() {

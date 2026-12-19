@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.VboRenderList;
 import net.minecraft.client.renderer.chunk.RenderChunk;
 import net.minecraft.client.renderer.vertex.VertexBuffer;
+import net.minecraft.client.renderer.vertex.VertexFormat;
 import net.minecraft.util.BlockRenderLayer;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
@@ -25,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(VboRenderList.class)
 public class VboRenderListMixin {
     @Unique
-    private static final int AUSM_TRANSLUCENT_VBO_LOG_LIMIT = 0;
+    private static final int AUSM_TRANSLUCENT_VBO_LOG_LIMIT = 16;
 
     @Unique
     private static final int AUSM_ARRAY_POINTER_MODE_UNKNOWN = 0;
@@ -76,8 +77,9 @@ public class VboRenderListMixin {
         // RenderChunk's per-layer record can lag behind a forced vanilla
         // terrain draw. The VBO retains the format it was allocated with, so
         // it is the authoritative source for this draw's client-array stride.
-        ausm$currentChunkUsesPipelineVertexFormat = ExtendedVertexFormats.isPipelineBlock(
-                MinecraftReflectionCompat.vertexBufferFormat(vertexBuffer));
+        VertexFormat format = MinecraftReflectionCompat.field(
+                vertexBuffer, VertexFormat.class, null, "field_177363_b", "vertexFormat");
+        ausm$currentChunkUsesPipelineVertexFormat = ExtendedVertexFormats.isPipelineBlock(format);
         return vertexBuffer;
     }
 
@@ -102,15 +104,14 @@ public class VboRenderListMixin {
         // matching client arrays immediately before drawing: intervening
         // vanilla/compat code may have restored the 28-byte layout after the
         // VboRenderList setup call.
-        if (ExtendedVertexFormats.isPipelineBlock(MinecraftReflectionCompat.vertexBufferFormat(vertexBuffer))) {
+        VertexFormat format = MinecraftReflectionCompat.field(
+                vertexBuffer, VertexFormat.class, null, "field_177363_b", "vertexFormat");
+        if (ExtendedVertexFormats.isPipelineBlock(format)) {
             ausm$setupPipelineArrayPointers();
         } else {
             ausm$setupVanillaArrayPointers();
         }
-        MinecraftReflectionCompat.vertexBufferDrawArrays(
-                vertexBuffer,
-                PipelineContext.getInstance().drawModeForActiveProgram(drawMode)
-        );
+        vertexBuffer.drawArrays(PipelineContext.getInstance().drawModeForActiveProgram(drawMode));
     }
 
     @Unique

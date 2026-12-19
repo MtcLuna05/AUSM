@@ -2,14 +2,13 @@ apply from: 'gradle/scripts/helpers.gradle'
 
 repositories {
     // Other repositories described by default:
-    // CleanroomMC: https://maven.cleanroommc.com
+    maven {
+        name = 'CleanroomMC'
+        url = 'https://maven.cleanroommc.com'
+    }
     maven {
         name = 'CurseMaven'
         url = 'https://cursemaven.com'
-    }
-    maven {
-        name = 'CleanroomCurseMaven'
-        url = 'https://curse.cleanroommc.com'
     }
     maven {
         name = 'Modrinth'
@@ -20,13 +19,17 @@ repositories {
 }
 
 dependencies {
-    compileOnly "com.cleanroommc:sponge-mixin:0.20.13+mixin.0.8.7"
+    modImplementation('maven.modrinth:mixinbooter:10.7') {
+        transitive = false
+    }
+    compileOnly 'maven.modrinth:distanthorizonsapi:7.2.0'
     if (propertyBool('enable_lwjglx')) {
         compileOnly "com.cleanroommc:lwjglx:1.0.0"
     }
     modImplementation 'curse.maven:hei-557549:6187146' // Use for mod Mixin example
     compileOnly 'curse.maven:nothirium-624960:7207682'
     compileOnly 'curse.maven:renderlib-624967:6461209'
+    compileOnly 'curse.maven:loliasm-460609:8225778'
     compileOnly 'curse.maven:ae2-extended-life-570458:6302098'
 
     def configuredMinecraftDir = project.findProperty('meatball_minecraft_dir')?.toString()
