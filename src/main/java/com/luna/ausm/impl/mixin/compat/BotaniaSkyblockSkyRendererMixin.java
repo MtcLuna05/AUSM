@@ -16,6 +16,7 @@ import org.lwjgl.opengl.GL14;
 import org.lwjgl.BufferUtils;
 import java.nio.FloatBuffer;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -23,6 +24,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(targets = "vazkii.botania.client.render.world.SkyblockSkyRenderer", remap = false)
 public class BotaniaSkyblockSkyRendererMixin {
+    // LWJGL 2 checks for 16 floats even for GL_CURRENT_COLOR. A short buffer
+    // aborts Botania's render before it can pop its rotated sky matrices.
+    @Unique
+    private static final FloatBuffer ausm$skyColor = BufferUtils.createFloatBuffer(16);
+
     private static boolean ausm$loggedBaseSuppression;
     private static boolean ausm$loggedOwnedDetailSuppression;
     private static int ausm$normalStateProbeCalls;
@@ -131,7 +137,8 @@ public class BotaniaSkyblockSkyRendererMixin {
         if (context.isActive()) {
             // Bind the native finite mesh through the overlay shader, retaining
             // Botania's visibility alpha across AUSM's normal pass setup.
-            FloatBuffer color = BufferUtils.createFloatBuffer(4);
+            FloatBuffer color = ausm$skyColor;
+            color.clear();
             GL11.glGetFloat(GL11.GL_CURRENT_COLOR, color);
             if (ausm$shaderedVoidPhase) context.endPass();
             context.beginPhase(WorldRenderingPhase.SKY_TEXTURED);

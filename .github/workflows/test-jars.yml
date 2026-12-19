@@ -27,8 +27,11 @@ jobs:
         run: |
           set -euo pipefail
           base_version="$(sed -n 's/^mod_version[[:space:]]*=[[:space:]]*//p' gradle.properties | head -n 1)"
-          echo "TEST_VERSION=${base_version}-test.${GITHUB_SHA:0:12}" >> "$GITHUB_ENV"
+          test_version="${base_version}-test.${GITHUB_SHA:0:12}"
+          echo "TEST_VERSION=$test_version" >> "$GITHUB_ENV"
           echo "TEST_TAG=test-jars-${GITHUB_SHA}" >> "$GITHUB_ENV"
+          # The Forge build uses a static mcmod.info alongside the generated Reference class.
+          sed -i -E 's/("version":[[:space:]]*)"[^"]+"/\1"'"$test_version"'"/' src/main/resources/mcmod.info
 
       - name: Build distributable
         run: >-
@@ -38,29 +41,36 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export JAR_PATH="build/libs/AUSM-${TEST_VERSION}-Java25.jar"
+          export JAR_PATH="build/libs/AUSM-${TEST_VERSION}-Java8.jar"
           python3 - <<'PY'
           import json, os, zipfile
           with zipfile.ZipFile(os.environ['JAR_PATH']) as jar:
               assert jar.testzip() is None
               names = jar.namelist()
+              version = os.environ['TEST_VERSION']
+              assert json.loads(jar.read('mcmod.info'))[0]['version'] == version
+              assert version.encode() in jar.read('com/luna/ausm/impl/Reference.class')
+              for name in names:
+                  if name.endswith('.class'):
+                      assert int.from_bytes(jar.read(name)[6:8], 'big') <= 52, name
               assert not any('/hotswap/' in name for name in names)
               assert not any('NetHandlerPlayClientMixin' in name or 'BetterPortalsServerWorldsManagerMixin' in name for name in names)
               for name in ('ausm.default.mixin.json', 'ausm.mod.mixin.json'):
                   config = json.loads(jar.read(name))
+                  assert config['compatibilityLevel'] == 'JAVA_8'
                   assert not config.get('mixins') and not config.get('server')
+              assert 'compat.BotaniaSkyblockSkyRendererMixin' in json.loads(jar.read('ausm.mod.mixin.json'))['client']
+              assert 'com/luna/ausm/impl/mixin/compat/BotaniaSkyblockSkyRendererMixin.class' in names
           PY
           mkdir -p dist
           cp "$JAR_PATH" dist/
           (cd dist && sha256sum *.jar > SHA256SUMS)
           {
-            echo "Experimental Java 25 / Cleanroom build from test-jars."
-            echo
-            echo "Commit: ${GITHUB_SHA}"
-            echo "Validation: compilation and packaging checks."
-            echo "This is not a stable release; multiplayer crash reproduction still needs player testing."
-            echo
+            echo "Experimental build for Minecraft 1.12.2 with Forge and Java 8."
             bash scripts/extract-changelog.sh --unreleased
+            echo "To test, enter Simple Void World with Botania and Complementary or Euphoria enabled. Face a level platform and press F1 twice. The platform and horizon should stay level throughout."
+            echo
+            echo "Built from ${GITHUB_SHA} and checked for Java 8 bytecode and client-only packaging."
           } > release-notes.md
 
       - uses: actions/upload-artifact@v4
@@ -80,6 +90,6 @@ jobs:
             gh release edit "$TEST_TAG" --repo "$GITHUB_REPOSITORY" --notes-file release-notes.md --prerelease --latest=false
           else
             gh release create "$TEST_TAG" dist/* --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --title "AUSM ${TEST_VERSION} Java 25 (test)" \
+              --target "$GITHUB_SHA" --title "AUSM ${TEST_VERSION} Java 8 (test)" \
               --notes-file release-notes.md --prerelease --latest=false
           fi

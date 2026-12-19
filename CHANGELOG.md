@@ -1,5 +1,7 @@
 # Unreleased
 
+- Fixed tilted terrain in Simple Void World on Java 8 when Botania renders the sky with shaders enabled. The view now stays level when you hide and restore the HUD with F1.
+
 # 1.0.10
 
 - Capped reusable shader-adapter application messages to one per adapter family per client session.
