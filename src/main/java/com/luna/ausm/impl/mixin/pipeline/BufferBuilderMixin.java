@@ -1,5 +1,8 @@
 package com.luna.ausm.impl.mixin.pipeline;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.luna.ausm.impl.compat.nothirium.ChunkBuildLimiter;
 import com.luna.ausm.impl.pipeline.vertex.BufferVertexDataAdapter;
 import com.luna.ausm.impl.pipeline.PipelineContext;
 import com.luna.ausm.impl.pipeline.bloom.AusmBloomLayer;
@@ -79,6 +82,20 @@ public class BufferBuilderMixin implements IBufferBuilderExtension {
 
     @Shadow(remap = false)
     public native void func_178978_a(float redMultiplier, float greenMultiplier, float blueMultiplier, int vertexIndex);
+
+    /** Lets a chunk build stop at its first failed enlargement. Trying again for every quad freezes the game. */
+    @WrapOperation(
+            method = "func_181670_b",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/GLAllocation;func_74524_c(I)Ljava/nio/ByteBuffer;",
+                    remap = false
+            ),
+            remap = false
+    )
+    private ByteBuffer ausm$enlargeBuffer(int bytes, Operation<ByteBuffer> original) {
+        return ChunkBuildLimiter.allocate(() -> original.call(bytes));
+    }
 
     @Override
     public void ausm$forceResetDrawingState() {

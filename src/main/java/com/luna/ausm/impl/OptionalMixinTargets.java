@@ -9,6 +9,7 @@ final class OptionalMixinTargets {
             target("CurvyPipesCustomRenderMixin", "cyb0124/curvy_pipes/client/CustomRender.class", false),
             target("LoliEntityFireMixin", "zone/rong/loliasm/client/sprite/ondemand/IAnimatedSpriteActivator.class", true),
             target("NothiriumRenderChunkTaskCompileMixin", "meldexun/nothirium/mc/renderer/chunk/RenderChunkTaskCompile.class", true),
+            target("NothiriumChunkBuildMemoryMixin", "meldexun/nothirium/mc/renderer/chunk/RenderChunkTaskCompile.class", true),
             target("NothiriumRenderChunkTaskSortTranslucentMixin", "meldexun/nothirium/mc/renderer/chunk/RenderChunkTaskSortTranslucent.class", true),
             target("NothiriumShadowChunkAccessMixin", "meldexun/nothirium/renderer/chunk/AbstractRenderChunk.class", true),
             target("NothiriumChunkRendererDynamicVboMixin", "meldexun/nothirium/mc/renderer/chunk/ChunkRendererDynamicVbo.class", true),
